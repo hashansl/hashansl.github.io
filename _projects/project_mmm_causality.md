@@ -21,9 +21,9 @@ _styles: >
 %}
 
 <div class="apple-overview">
-  <p>
+  <!-- <p>
     <strong>Supervisor:</strong> <a href="https://haslam.utk.edu/people/profile/russell-zaretzki/" target="_blank">Dr. Russell Zaretzki</a> (Heath Faculty Fellow, Business Analytics & Statistics; Haslam College of Business, University of Tennessee, Knoxville, USA)
-  </p>
+  </p> -->
   <p>
     <strong>Additional Resources:</strong>
     <a href="/assets/pdf/project_mmm_causality/project_mmm_causality_hashan.pdf" target="_blank">Paper (Document)</a> ·
