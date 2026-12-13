@@ -2,7 +2,7 @@
 layout: post
 title: "LLM Notebook 3: Fine-Tuning for Classification and Instructions"
 date: 2026-12-13 18:00:00 +0530
-description: Chapter notes on fine-tuning GPT-2 as a spam classifier and as an instruction follower, from data preparation and masking to LLM-as-a-judge evaluation.
+description: Notes on fine-tuning GPT-2 as a spam classifier and as an instruction follower, from data preparation and masking to LLM-as-a-judge evaluation.
 tags: llm transformers gpt fine-tuning
 categories: research-notes
 featured: false
@@ -12,19 +12,19 @@ toc:
   sidebar: left
 ---
 
-_This is the third post in my **LLM Notebooks** series. [Notebook 2]({% post_url 2026-12-13-llm-gpt-from-scratch %}) built and pretrained GPT-2; this one fine-tunes it, first to classify text and then to follow instructions._
+_This is the third post in my **LLM Notebooks** series. [Notebook 2]({% post_url 2026-12-13-llm-gpt-pretraining %}) built and pretrained GPT-2; this one fine-tunes it, first to classify text and then to follow instructions._
 
-These are chapter summaries of [Raschka (2024)](#references), _Build a Large Language Model (From Scratch)_, Chapters 6 and 7, written in my own words with worked examples. All figures are original, and the numbers in the worked examples are computed for these notes. Chapter 6 uses GPT-2 small (124M); Chapter 7 uses GPT-2 medium (355M).
+These are my study notes, written in my own words with worked examples. All figures are original, and the numbers in the worked examples are computed for these notes. The classification part uses GPT-2 small (124M); the instruction part uses GPT-2 medium (355M).
 
-## Chapter 6: Fine-Tuning for Classification
+## Fine-Tuning for Classification
 
 ### Two Kinds of Fine-Tuning
 
 A pretrained LLM can only continue text. Fine-tuning adapts it to a task by training further on labeled examples. The two most common kinds:
 
-1.  **Instruction fine-tuning:** train on (instruction, response) pairs so the model learns to follow many kinds of requests written in natural language (Chapter 7).
+1.  **Instruction fine-tuning:** train on (instruction, response) pairs so the model learns to follow many kinds of requests written in natural language (second half of this post).
 
-2.  **Classification fine-tuning:** train the model to output one of a fixed set of class labels, e.g. "spam" / "not spam" (this chapter).
+2.  **Classification fine-tuning:** train the model to output one of a fixed set of class labels, e.g. "spam" / "not spam" (first half of this post).
 
 <div id="fig-two-kinds">
 {% include figure.liquid loading="eager" path="assets/img/blog/llm-fine-tuning/two-kinds.svg" class="img-fluid rounded z-depth-1" alt="Instruction fine-tuning handles many tasks described in words; classification fine-tuning outputs one of fixed labels" caption="<strong>Figure 1.</strong> Top: an instruction-tuned model reads a task description and can do many different tasks. Bottom: a classification-tuned model needs no instruction, but can only answer with one of its predefined labels." %}
@@ -51,7 +51,7 @@ A pretrained LLM can only continue text. Fine-tuning adapts it to a task by trai
 
 The example task is SMS spam detection on a public collection of text messages labeled `ham` (normal) or `spam`. Three preprocessing steps:
 
-1.  **Balance the classes.** The raw data has far more ham than spam, so the book randomly undersamples ham to the same count as spam. A balanced dataset keeps the model from simply predicting the majority class. (Undersampling throws data away; class weights or oversampling are alternatives.)
+1.  **Balance the classes.** The raw data has far more ham than spam, so we randomly undersample ham to the same count as spam. A balanced dataset keeps the model from simply predicting the majority class. (Undersampling throws data away; class weights or oversampling are alternatives.)
 
 2.  **Map labels to integers:** `"ham"` $$\to 0$$, `"spam"` $$\to 1$$. The loss function works with integer class indices.
 
@@ -86,7 +86,7 @@ The padding token is `<|endoftext|>`, whose GPT-2 token ID is **50256**.
 {% include figure.liquid loading="eager" path="assets/img/blog/llm-fine-tuning/padding.svg" class="img-fluid rounded z-depth-1" alt="Three messages padded with token ID 50256 to equal length" caption="<strong>Figure 4.</strong> Padding three messages (shown as tokens instead of IDs) to equal length so they fit in one batch tensor." %}
 </div>
 
-- The book pads every training message to the length of the longest training message, and truncates validation and test messages to that same length. Padding only to the longest message _in each batch_ also works and wastes less computation.
+- Here every training message is padded to the length of the longest training message, and validation and test messages are truncated validation and test messages to that same length. Padding only to the longest message _in each batch_ also works and wastes less computation.
 
 - GPT-2 accepts at most 1,024 tokens. If messages could be longer, pass `max_length=1024` when creating the dataset so every input is truncated to the supported context length.
 
@@ -94,14 +94,14 @@ The padding token is `<|endoftext|>`, whose GPT-2 token ID is **50256**.
 
 > ##### Padding and the last token
 >
-> Because padding goes on the *right*, the very last position of a short message is a padding token, not part of the message. The book still reads the classification from the last position; this works in practice, because by that position the model has attended over the whole real message. Using the last *real* (non-padding) token is a common refinement.
+> Because padding goes on the *right*, the very last position of a short message is a padding token, not part of the message. We still read the classification from the last position; this works in practice, because by that position the model has attended over the whole real message. Using the last *real* (non-padding) token is a common refinement.
 {: .block-danger }
 
 <!-- prettier-ignore-end -->
 
 ### Initializing the Model with Pretrained Weights
 
-Load GPT-2 small with OpenAI's weights exactly as in Chapter 5 (same config, `qkv_bias=True`). A quick check before changing anything: give the pretrained model a spam question as a prompt. It produces fluent text but not a reliable answer, because it was never trained to follow instructions or to classify. That is what fine-tuning will fix.
+Load GPT-2 small with OpenAI's weights exactly as in [Notebook 2]({% post_url 2026-12-13-llm-gpt-pretraining %}) (same config, `qkv_bias=True`). A quick check before changing anything: give the pretrained model a spam question as a prompt. It produces fluent text but not a reliable answer, because it was never trained to follow instructions or to classify. That is what fine-tuning will fix.
 
 ### Adding a Classification Head
 
@@ -115,7 +115,7 @@ The original output layer maps each 768-dimensional hidden vector to 50,257 voca
 
 > ##### Fine-tuning selected layers vs. all layers
 >
-> Because the model is already pretrained, it is not necessary to fine-tune every layer. Lower layers tend to capture general language structure and meaning that transfer across tasks; layers near the output are more task-specific. Fine-tuning only the last layers is often enough, and cheaper. In the book's experiments, however, training a few more layers noticeably improved accuracy, so the choice is a trade-off between compute and performance.
+> Because the model is already pretrained, it is not necessary to fine-tune every layer. Lower layers tend to capture general language structure and meaning that transfer across tasks; layers near the output are more task-specific. Fine-tuning only the last layers is often enough, and cheaper. In practice, however, training a few more layers noticeably improved accuracy, so the choice is a trade-off between compute and performance.
 {: .block-tip }
 
 <!-- prettier-ignore-end -->
@@ -198,7 +198,7 @@ The training loop is the same as for pretraining (zero gradients, compute loss, 
 
 - **Saving:** `torch.save(model.state_dict(), "review_classifier.pth")`.
 
-## Chapter 7: Fine-Tuning to Follow Instructions
+## Fine-Tuning to Follow Instructions
 
 ### The Three-Stage Plan
 
@@ -208,13 +208,13 @@ The training loop is the same as for pretraining (zero gradients, compute loss, 
 
 ### Preparing an Instruction Dataset
 
-Each entry is a dictionary with an `instruction`, an optional `input`, and the desired `output`. The book uses a dataset of 1,100 such entries, split 85% training, 10% test, 5% validation.
+Each entry is a dictionary with an `instruction`, an optional `input`, and the desired `output`. The example uses a dataset of 1,100 such entries, split 85% training, 10% test, 5% validation.
 
 #### Prompt Templates
 
 The entry has to be turned into a single text the model reads. Two widely used styles:
 
-- **Alpaca style** (from Stanford's Alpaca project): a fixed preamble plus `### Instruction:`, `### Input:`, `### Response:` sections. This is what the chapter uses.
+- **Alpaca style** (from Stanford's Alpaca project): a fixed preamble plus `### Instruction:`, `### Input:`, `### Response:` sections. This is what we use here.
 
 - **Phi-3 style** (from Microsoft's Phi-3 models): shorter, with special `<|user|>` and `<|assistant|>` markers.
 
@@ -248,7 +248,7 @@ Instruction examples have very different lengths, so batching needs a custom **c
 
 #### Padding, Targets, and $$-100$$ in Detail
 
-Toy example with three examples of IDs `[11, 12, 13, 14]`, `[21, 22]`, `[31, 32, 33]`. Unlike Chapter 6, padding is done **per batch** (to the longest example in that batch), so different batches can have different lengths.
+Toy example with three examples of IDs `[11, 12, 13, 14]`, `[21, 22]`, `[31, 32, 33]`. Unlike the classification setup, padding is done **per batch** (to the longest example in that batch), so different batches can have different lengths.
 
 <div id="fig-targets-and-ignore-index">
 {% include figure.liquid loading="eager" path="assets/img/blog/llm-fine-tuning/targets-and-ignore-index.svg" class="img-fluid rounded z-depth-1" alt="Padded inputs, shifted targets, and targets with extra padding replaced by -100" caption="<strong>Figure 12.</strong> From padded inputs to targets. Teal: the one end-of-text token each target keeps. Grey: padding. Red: padding replaced by $-100$." %}
@@ -298,7 +298,7 @@ Beyond padding, it is also common to set the target IDs of the **instruction and
 
 > ##### Not in the default code
 >
-> The book's main code (and the collate function above) only masks **padding** with $$-100$$. The instruction tokens stay in the targets, so by default the model *is* also trained on predicting the instruction text. Instruction masking is an optional variation, left as an exercise in the book (Exercise 7.2). Researchers are divided on whether it helps in general.
+> The main code (and the collate function above) only masks **padding** with $$-100$$. The instruction tokens stay in the targets, so by default the model *is* also trained on predicting the instruction text. Instruction masking is an optional variation. Researchers are divided on whether it helps in general.
 {: .block-danger }
 
 <!-- prettier-ignore-end -->
@@ -355,7 +355,7 @@ This also explains why, in the masked target text, the first word of the prompt 
 
 ### Loading the Pretrained LLM
 
-Chapter 7 uses **GPT-2 medium (355M)**, because the 124M model is too small to give good results on instruction following. Load its weights as before.
+This part uses **GPT-2 medium (355M)**, because the 124M model is too small to give good results on instruction following. Load its weights as before.
 
 **Baseline check.** To judge only the model's answer, the generated text is post-processed: remove the prompt from the output and strip the `### Response:` header, keeping just the response. Before fine-tuning, given "Convert the active sentence to passive: 'The chef cooks the meal every day.' ", the model writes a Response section but just repeats the input sentence and part of the instruction. It does not perform the conversion. It can continue text, but it has not learned to follow instructions.
 
@@ -377,7 +377,7 @@ Links: MMLU <https://arxiv.org/abs/2009.03300>; Chatbot Arena <https://lmarena.a
 
 ### Evaluating the Fine-Tuned LLM
 
-The book uses the third approach. A larger, already instruction-tuned model, **Llama 3 (8B) Instruct** from Meta AI, run locally with Ollama, acts as the judge. (GPT-4 through the OpenAI API works the same way.)
+Here we use the third approach. A larger, already instruction-tuned model, **Llama 3 (8B) Instruct** from Meta AI, run locally with Ollama, acts as the judge. (GPT-4 through the OpenAI API works the same way.)
 
 <div id="fig-llm-judge">
 {% include figure.liquid loading="eager" path="assets/img/blog/llm-fine-tuning/llm-judge.svg" class="img-fluid rounded z-depth-1" alt="LLM-as-a-judge pipeline scoring model responses against reference answers" caption="<strong>Figure 16.</strong> LLM-as-a-judge: the judge sees the instruction, the reference answer, and our model's response, and returns a score from 0 to 100." %}
@@ -397,7 +397,7 @@ The prompt to the judge looks like: _"Given the input … and correct output �
 
 ### Summary: Classification vs. Instruction Fine-Tuning
 
-|                       | **Classification (Ch. 6)**            | **Instruction (Ch. 7)**                                                  |
+|                       | **Classification**                    | **Instruction**                                                          |
 | :-------------------- | :------------------------------------ | :----------------------------------------------------------------------- |
 | Output layer          | Replaced: $$768 \to 2$$ classes       | Kept: $$d_{\text{model}}\to 50{,}257$$ vocabulary                        |
 | Which positions train | Last token only                       | Every response token (padding $$-100$$; optionally instruction $$-100$$) |
@@ -406,7 +406,3 @@ The prompt to the judge looks like: _"Given the input … and correct output �
 | Loss                  | Cross-entropy over 2 classes          | Next-token cross-entropy over the vocabulary                             |
 | Evaluation            | Accuracy (train / val / test)         | Manual reading, benchmarks, human votes, LLM judge                       |
 | Model                 | GPT-2 small (124M)                    | GPT-2 medium (355M)                                                      |
-
-### References
-
-- Raschka, S. (2024). [_Build a Large Language Model (From Scratch)_](https://www.manning.com/books/build-a-large-language-model-from-scratch). Manning.

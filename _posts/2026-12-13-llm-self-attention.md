@@ -193,7 +193,7 @@ with $$W^O \in \mathbb{R}^{h d_v \times d_{\text{model}}}$$. In the original Tra
 - Saying a single head's output has dimension $$d_{\text{model}}$$. Only the multi-head output (after $$W^O$$) does.
 - Applying softmax over the whole matrix instead of row by row.
 
-_Next in the series: [LLM Notebook 2: Building and Pretraining a GPT Model]({% post_url 2026-12-13-llm-gpt-from-scratch %})._
+_Next in the series: [LLM Notebook 2: Building and Pretraining a GPT Model]({% post_url 2026-12-13-llm-gpt-pretraining %})._
 
 ### References
 

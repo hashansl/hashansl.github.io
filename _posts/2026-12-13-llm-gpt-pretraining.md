@@ -2,7 +2,7 @@
 layout: post
 title: "LLM Notebook 2: Building and Pretraining a GPT Model"
 date: 2026-12-13 12:00:00 +0530
-description: Chapter notes on building GPT-2 from scratch (layer norm, GELU, shortcuts, transformer blocks), generating text, pretraining, decoding, and fine-tuning.
+description: Notes on building GPT-2 (layer norm, GELU, shortcuts, transformer blocks), generating text, pretraining, decoding, and fine-tuning.
 tags: llm transformers gpt pretraining
 categories: research-notes
 featured: false
@@ -14,24 +14,24 @@ toc:
 
 _This is the second post in my **LLM Notebooks** series. [Notebook 1]({% post_url 2026-12-13-llm-self-attention %}) covered self-attention; this one builds the full GPT model around it, then trains it and uses it to generate text._
 
-These are chapter summaries of [Raschka (2024)](#references), _Build a Large Language Model (From Scratch)_, Chapters 4 and 5, written in my own words with worked examples, plus notes on fine-tuning open-weight models. All figures are original, and the numbers in the worked examples are computed for these notes. The running configuration is GPT-2 small (124M parameters).
+These are my study notes, written in my own words with worked examples, plus notes on fine-tuning open-weight models. All figures are original, and the numbers in the worked examples are computed for these notes. The running configuration is GPT-2 small (124M parameters).
 
-## Chapter 4: Implementing a GPT Model from Scratch
+## Implementing a GPT Model
 
 ### The Big Picture
 
 A GPT model takes a sequence of tokens and predicts the next one. It is built from three parts stacked on top of each other: **embedding layers** that turn token IDs into vectors, a stack of identical **transformer blocks** whose core is masked multi-head attention, and **output layers** that turn the final vectors back into scores over the vocabulary. Text is generated one token at a time by repeatedly feeding the growing sequence back in.
 
 <div id="fig-gpt-overview">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/gpt-overview.svg" class="img-fluid rounded z-depth-1" alt="GPT model overview: embedding layers, a stack of transformer blocks with masked multi-head attention, and output layers" caption="<strong>Figure 1.</strong> A GPT model at a glance. The goal is to generate new text one token at a time." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/gpt-overview.svg" class="img-fluid rounded z-depth-1" alt="GPT model overview: embedding layers, a stack of transformer blocks with masked multi-head attention, and output layers" caption="<strong>Figure 1.</strong> A GPT model at a glance. The goal is to generate new text one token at a time." %}
 </div>
 
 ### The Order We Build It In
 
-The chapter starts with a **placeholder backbone** that has the right overall structure but does nothing inside the blocks, then fills in the parts one by one and assembles them.
+We start with a **placeholder backbone** that has the right overall structure but does nothing inside the blocks, then fills in the parts one by one and assembles them.
 
 <div id="fig-build-order">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/build-order.svg" class="img-fluid rounded z-depth-1" alt="Build order: placeholder backbone, then layer norm, GELU, feed-forward and shortcuts, then the transformer block and final GPT" caption="<strong>Figure 2.</strong> Build order: skeleton first, then the components, then the block, then the full model." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/build-order.svg" class="img-fluid rounded z-depth-1" alt="Build order: placeholder backbone, then layer norm, GELU, feed-forward and shortcuts, then the transformer block and final GPT" caption="<strong>Figure 2.</strong> Build order: skeleton first, then the components, then the block, then the full model." %}
 </div>
 
 #### The Configuration
@@ -67,7 +67,7 @@ $$
 $$\epsilon$$ is a small constant ($$10^{-5}$$) added to the variance to avoid dividing by zero. $$\boldsymbol{\gamma}$$ starts at all ones and $$\boldsymbol{\beta}$$ at all zeros, so at initialization LayerNorm is a pure standardization.
 
 <div id="fig-layernorm-example">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/layernorm-example.svg" class="img-fluid rounded z-depth-1" alt="Six activations before and after layer normalization" caption="<strong>Figure 3.</strong> One token's six activations before and after LayerNorm ($\boldsymbol{\gamma} = \mathbf{1}$, $\boldsymbol{\beta} = \mathbf{0}$). The pattern is kept; only the location and spread change." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/layernorm-example.svg" class="img-fluid rounded z-depth-1" alt="Six activations before and after layer normalization" caption="<strong>Figure 3.</strong> One token's six activations before and after LayerNorm ($\boldsymbol{\gamma} = \mathbf{1}$, $\boldsymbol{\beta} = \mathbf{0}$). The pattern is kept; only the location and spread change." %}
 </div>
 
 #### Normalizing Along the Right Dimension
@@ -75,7 +75,7 @@ $$\epsilon$$ is a small constant ($$10^{-5}$$) added to the variance to avoid di
 For a tensor of shape `[rows, columns]` = `[tokens, features]`, the statistics must be taken **per row**, across the features of one token. In PyTorch this is `dim=-1` (the last dimension), which works for 2-D and 3-D tensors alike.
 
 <div id="fig-layernorm-dim">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/layernorm-dim.svg" class="img-fluid rounded z-depth-1" alt="LayerNorm statistics per row with dim=-1 versus per column with dim=0" caption="<strong>Figure 4.</strong> The <code>dim</code> argument. LayerNorm needs <code>dim=-1</code>: one mean and variance per token, computed across its features." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/layernorm-dim.svg" class="img-fluid rounded z-depth-1" alt="LayerNorm statistics per row with dim=-1 versus per column with dim=0" caption="<strong>Figure 4.</strong> The <code>dim</code> argument. LayerNorm needs <code>dim=-1</code>: one mean and variance per token, computed across its features." %}
 </div>
 
 #### Biased Variance (`unbiased=False`)
@@ -127,7 +127,7 @@ $$
 where $$\Phi$$ is the standard normal CDF. GPT-2 was trained with the $$\tanh$$ approximation.
 
 <div id="fig-gelu-vs-relu">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/gelu-vs-relu.svg" class="img-fluid rounded z-depth-1" alt="GELU and ReLU curves from -3 to 3" caption="<strong>Figure 5.</strong> GELU is smooth everywhere and slightly negative for negative inputs; ReLU has a sharp corner at $0$ and is flat for all $x < 0$." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/gelu-vs-relu.svg" class="img-fluid rounded z-depth-1" alt="GELU and ReLU curves from -3 to 3" caption="<strong>Figure 5.</strong> GELU is smooth everywhere and slightly negative for negative inputs; ReLU has a sharp corner at $0$ and is flat for all $x < 0$." %}
 </div>
 
 **Why GELU helps:**
@@ -141,7 +141,7 @@ where $$\Phi$$ is the standard normal CDF. GPT-2 was trained with the $$\tanh$$ 
 Each block contains a small two-layer network applied to every token independently. It first **expands** the vector by $$4\times$$, applies GELU, then **projects back** to the original size so the output can be added to the shortcut:
 
 <div id="fig-feed-forward">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/feed-forward.svg" class="img-fluid rounded z-depth-1" alt="Feed-forward network expanding 768 to 3072 and back to 768" caption="<strong>Figure 6.</strong> Feed-forward network: $768 \to 3072 \to 768$. Input and output shapes match." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/feed-forward.svg" class="img-fluid rounded z-depth-1" alt="Feed-forward network expanding 768 to 3072 and back to 768" caption="<strong>Figure 6.</strong> Feed-forward network: $768 \to 3072 \to 768$. Input and output shapes match." %}
 </div>
 
 ```python
@@ -174,7 +174,7 @@ The identity term $$I$$ gives gradients a direct path backwards. Without it, the
 <!-- prettier-ignore-end -->
 
 <div id="fig-shortcut-gradients">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/shortcut-gradients.svg" class="img-fluid rounded z-depth-1" alt="Bar chart of gradient magnitude per layer with and without shortcut connections, log scale" caption="<strong>Figure 7.</strong> Gradient magnitude per layer (layer 1 is closest to the input). Without shortcuts the gradient decays by roughly $10\times$ per layer going backwards." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/shortcut-gradients.svg" class="img-fluid rounded z-depth-1" alt="Bar chart of gradient magnitude per layer with and without shortcut connections, log scale" caption="<strong>Figure 7.</strong> Gradient magnitude per layer (layer 1 is closest to the input). Without shortcuts the gradient decays by roughly $10\times$ per layer going backwards." %}
 </div>
 
 ### The Transformer Block
@@ -186,7 +186,7 @@ LayerNorm $$\to$$ module $$\to$$ dropout $$\to$$ add shortcut
 This ordering, with LayerNorm _before_ each module, is the **Pre-LayerNorm** design.
 
 <div id="fig-transformer-block">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/transformer-block.svg" class="img-fluid rounded z-depth-1" alt="Pre-LayerNorm transformer block with two shortcut connections" caption="<strong>Figure 8.</strong> One transformer block (Pre-LayerNorm). Input and output have the same shape, so blocks can be stacked." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/transformer-block.svg" class="img-fluid rounded z-depth-1" alt="Pre-LayerNorm transformer block with two shortcut connections" caption="<strong>Figure 8.</strong> One transformer block (Pre-LayerNorm). Input and output have the same shape, so blocks can be stacked." %}
 </div>
 
 ```python
@@ -220,7 +220,7 @@ class TransformerBlock(nn.Module):
 ### Coding the GPT Model
 
 <div id="fig-gpt-model">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/gpt-model.svg" class="img-fluid rounded z-depth-1" alt="Full GPT model from token IDs to logits" caption="<strong>Figure 9.</strong> The full GPT model. Only the transformer block is repeated; everything else appears once." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/gpt-model.svg" class="img-fluid rounded z-depth-1" alt="Full GPT model from token IDs to logits" caption="<strong>Figure 9.</strong> The full GPT model. Only the transformer block is repeated; everything else appears once." %}
 </div>
 
 ```python
@@ -257,7 +257,7 @@ Multiplying by a vector that is all zeros except one $$1$$ wastes $$V \times D$$
 2.  `self.pos_emb = nn.Embedding(cfg["context_length"], cfg["emb_dim"])`: one row per **position** $$0, 1, \dots, \texttt{seq\_len} - 1$$; maps each position to a vector of size `emb_dim`. Shape $$1{,}024 \times 768$$.
 
 <div id="fig-embedding-lookup">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/embedding-lookup.svg" class="img-fluid rounded z-depth-1" alt="Token and position embedding lookups added together for a toy vocabulary" caption="<strong>Figure 10.</strong> Two lookups and an addition, on a toy vocabulary of 6 tokens with $D = 3$. &quot;The cat sat&quot; has IDs $[5, 1, 4]$: the token table returns rows 5, 1, 4; the position table returns rows 0, 1, 2; their sum is what enters the first transformer block. The same word at a different position would get the same token row but a different position row." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/embedding-lookup.svg" class="img-fluid rounded z-depth-1" alt="Token and position embedding lookups added together for a toy vocabulary" caption="<strong>Figure 10.</strong> Two lookups and an addition, on a toy vocabulary of 6 tokens with $D = 3$. &quot;The cat sat&quot; has IDs $[5, 1, 4]$: the token table returns rows 5, 1, 4; the position table returns rows 0, 1, 2; their sum is what enters the first transformer block. The same word at a different position would get the same token row but a different position row." %}
 </div>
 
 **Shapes in the forward pass** (batch of $$B$$ sequences, $$T$$ tokens each):
@@ -324,7 +324,7 @@ x = self.drop_emb(x)
 The model outputs logits of shape `[batch_size, num_tokens, vocab_size]`. To turn that into text, one step of generation does the following:
 
 <div id="fig-generation-step">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/generation-step.svg" class="img-fluid rounded z-depth-1" alt="One text generation step from encoding to decoding" caption="<strong>Figure 11.</strong> One generation step. Only the last row of the logits matters: it scores the token that comes after the whole input." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/generation-step.svg" class="img-fluid rounded z-depth-1" alt="One text generation step from encoding to decoding" caption="<strong>Figure 11.</strong> One generation step. Only the last row of the logits matters: it scores the token that comes after the whole input." %}
 </div>
 
 | **Iteration** | **Input context**      | **Generated token** |
@@ -349,7 +349,7 @@ def generate_text_simple(model, idx, max_new_tokens, context_size):
     return idx
 ```
 
-If the input grows past `context_length` (1,024), only the most recent 1,024 tokens are kept. An **untrained** model generates gibberish here, because its weights are random; Chapter 5 trains it.
+If the input grows past `context_length` (1,024), only the most recent 1,024 tokens are kept. An **untrained** model generates gibberish here, because its weights are random; the next part of this post trains it.
 
 <!-- prettier-ignore-start -->
 
@@ -375,12 +375,12 @@ If the input grows past `context_length` (1,024), only the most recent 1,024 tok
 
 <!-- prettier-ignore-end -->
 
-## Chapter 5: Pretraining on Unlabeled Data
+## Pretraining on Unlabeled Data
 
 ### Where Pretraining Fits
 
 <div id="fig-llm-stages">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/llm-stages.svg" class="img-fluid rounded z-depth-1" alt="Three stages of building an LLM: building, pretraining into a foundation model, and fine-tuning" caption="<strong>Figure 12.</strong> The three stages. This chapter covers pretraining (step 4): the training loop, evaluation, saving and loading weights, and loading OpenAI's GPT-2 weights." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/llm-stages.svg" class="img-fluid rounded z-depth-1" alt="Three stages of building an LLM: building, pretraining into a foundation model, and fine-tuning" caption="<strong>Figure 12.</strong> The three stages. This post covers pretraining (step 4): the training loop, evaluation, saving and loading weights, and loading OpenAI's GPT-2 weights." %}
 </div>
 
 **Pretraining** means training on raw, unlabeled text with one objective: predict the next token. No human labels are needed; the text itself provides the targets.
@@ -392,7 +392,7 @@ If the input grows past `context_length` (1,024), only the most recent 1,024 tok
 The targets are simply the inputs **shifted one position to the left**. Every position is a separate training example: given everything up to here, predict the next token.
 
 <div id="fig-inputs-targets">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/inputs-targets.svg" class="img-fluid rounded z-depth-1" alt="Inputs and targets offset by one token" caption="<strong>Figure 13.</strong> Inputs and targets come from the same text, offset by one token." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/inputs-targets.svg" class="img-fluid rounded z-depth-1" alt="Inputs and targets offset by one token" caption="<strong>Figure 13.</strong> Inputs and targets come from the same text, offset by one token." %}
 </div>
 
 #### From Logits to Loss, Step by Step
@@ -456,7 +456,7 @@ It is easier to interpret: roughly, **the number of tokens the model is effectiv
 The text is split into a **training set** (e.g. 90%) and a **validation set** (the remaining 10%). Both are cut into fixed-length chunks (e.g. `context_length` tokens) by a data loader that produces input–target pairs as above. The model learns only from the training set; the validation loss measures how well it generalizes to text it has not seen.
 
 <div id="fig-train-val-loss">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/train-val-loss.svg" class="img-fluid rounded z-depth-1" alt="Schematic training and validation loss curves showing overfitting" caption="<strong>Figure 14.</strong> Schematic (not real data) of the usual pattern: both losses fall at first; then training loss keeps falling while validation loss flattens or rises. The growing gap means the model is memorizing the training text." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/train-val-loss.svg" class="img-fluid rounded z-depth-1" alt="Schematic training and validation loss curves showing overfitting" caption="<strong>Figure 14.</strong> Schematic (not real data) of the usual pattern: both losses fall at first; then training loss keeps falling while validation loss flattens or rises. The growing gap means the model is memorizing the training text." %}
 </div>
 
 On a tiny training set, the model quickly memorizes it: training loss drops near zero while validation loss stays high, and generated text starts copying training passages verbatim. Real pretraining uses billions of tokens, so each token is seen only about once.
@@ -472,7 +472,7 @@ On a tiny training set, the model quickly memorizes it: training loss drops near
 - **LLM tokens:** `(B, T, D)`: $$B$$ sequences, each with $$T$$ tokens, each token a $$D$$-dimensional vector ($$D = d_{\text{model}}= 768$$ in GPT-2 small). Before the embedding layer the batch is just token IDs, shape `(B, T)`; the output logits are `(B, T, vocab_size)`.
 
 <div id="fig-batch-shapes">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/batch-shapes.svg" class="img-fluid rounded z-depth-1" alt="Batch tensor shapes for images and LLM activations" caption="<strong>Figure 15.</strong> A batch is a stack of examples along a new first dimension $B$. Each LLM sequence is a $T \times D$ matrix: one row per token (highlighted: the token &quot;The&quot;, a vector of $D$ numbers)." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/batch-shapes.svg" class="img-fluid rounded z-depth-1" alt="Batch tensor shapes for images and LLM activations" caption="<strong>Figure 15.</strong> A batch is a stack of examples along a new first dimension $B$. Each LLM sequence is a $T \times D$ matrix: one row per token (highlighted: the token &quot;The&quot;, a vector of $D$ numbers)." %}
 </div>
 
 #### Batch Size vs. Context Length
@@ -517,7 +517,7 @@ for input_batch, target_batch in train_loader:      # sequential over batches
 #### What Runs in Parallel, What Runs in Sequence
 
 <div id="fig-parallel-vs-sequential">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/parallel-vs-sequential.svg" class="img-fluid rounded z-depth-1" alt="What runs in parallel during training versus generation" caption="<strong>Figure 16.</strong> Top: a training step processes a whole $B \times T$ block at once; batches run one after another. Bottom: generation processes the prompt in one parallel pass (<em>prefill</em>), then adds one token per step for all $B$ sequences together." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/parallel-vs-sequential.svg" class="img-fluid rounded z-depth-1" alt="What runs in parallel during training versus generation" caption="<strong>Figure 16.</strong> Top: a training step processes a whole $B \times T$ block at once; batches run one after another. Bottom: generation processes the prompt in one parallel pass (<em>prefill</em>), then adds one token per step for all $B$ sequences together." %}
 </div>
 
 | **Parallel**                                                                                                  | **Sequential**                                                                                       |
@@ -531,7 +531,7 @@ for input_batch, target_batch in train_loader:      # sequential over batches
 Multi-head attention runs all heads at once by turning "heads" into another batch-like dimension. The $$D = 768$$ features of each token are split into $$h = 12$$ heads of $$d_h = 64$$, and the head axis is moved in front of the token axis:
 
 <div id="fig-multihead-reshape">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/multihead-reshape.svg" class="img-fluid rounded z-depth-1" alt="Reshaping (B, T, D) into (B, h, T, d_h) for multi-head attention" caption="<strong>Figure 17.</strong> Reshaping for multi-head attention. After attention, the steps are reversed (transpose back, then merge the heads into $D$) before the output projection." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/multihead-reshape.svg" class="img-fluid rounded z-depth-1" alt="Reshaping (B, T, D) into (B, h, T, d_h) for multi-head attention" caption="<strong>Figure 17.</strong> Reshaping for multi-head attention. After attention, the steps are reversed (transpose back, then merge the heads into $D$) before the output projection." %}
 </div>
 
 <!-- prettier-ignore-start -->
@@ -548,7 +548,7 @@ Multi-head attention runs all heads at once by turning "heads" into another batc
 The pretraining loop is the standard PyTorch training loop:
 
 <div id="fig-training-loop">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/training-loop.svg" class="img-fluid rounded z-depth-1" alt="Training loop steps for each epoch and batch" caption="<strong>Figure 18.</strong> The training loop. Steps 3–6 run once per batch; 7–8 run every so often." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/training-loop.svg" class="img-fluid rounded z-depth-1" alt="Training loop steps for each epoch and batch" caption="<strong>Figure 18.</strong> The training loop. Steps 3–6 run once per batch; 7–8 run every so often." %}
 </div>
 
 ```python
@@ -570,7 +570,7 @@ def train_model_simple(model, train_loader, val_loader, optimizer, device,
     return train_losses, val_losses
 ```
 
-The book trains with the **AdamW** optimizer (Adam with decoupled weight decay). `evaluate_model` switches to `model.eval()` and `torch.no_grad()` while computing the losses, then back to `model.train()`.
+Training uses the **AdamW** optimizer (Adam with decoupled weight decay). `evaluate_model` switches to `model.eval()` and `torch.no_grad()` while computing the losses, then back to `model.train()`.
 
 ### Pretraining vs. Inference: How Predictions and Mistakes Flow {#sec-trainvsinfer}
 
@@ -583,7 +583,7 @@ The book trains with the **AdamW** optimizer (Adam with decoupled weight decay).
 #### Pretraining: Every Position Sees the True History
 
 <div id="fig-teacher-forcing">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/teacher-forcing.svg" class="img-fluid rounded z-depth-1" alt="Teacher forcing: each position receives the true previous tokens" caption="<strong>Figure 19.</strong> Teacher forcing. At position 2 the model's top guess is &quot;is&quot; (it gave the true &quot;sat&quot; only $p = 0.04$), so that position has a large loss ($-\ln 0.04 = 3.22$). But the input at position 3 is still the real &quot;sat&quot;; the guess is only used for scoring." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/teacher-forcing.svg" class="img-fluid rounded z-depth-1" alt="Teacher forcing: each position receives the true previous tokens" caption="<strong>Figure 19.</strong> Teacher forcing. At position 2 the model's top guess is &quot;is&quot; (it gave the true &quot;sat&quot; only $p = 0.04$), so that position has a large loss ($-\ln 0.04 = 3.22$). But the input at position 3 is still the real &quot;sat&quot;; the guess is only used for scoring." %}
 </div>
 
 All positions are computed **in parallel** in a single forward pass. The causal mask ensures each prediction depends only on the true tokens before it, so the whole sequence gives $$n$$ training examples at once.
@@ -591,7 +591,7 @@ All positions are computed **in parallel** in a single forward pass. The causal 
 #### Inference: The Model Builds on Its Own Outputs
 
 <div id="fig-autoregressive-drift">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/autoregressive-drift.svg" class="img-fluid rounded z-depth-1" alt="Autoregressive generation drifting after an early wrong token" caption="<strong>Figure 20.</strong> Autoregressive generation. Each output is appended to the context. The model has no true continuation to fall back on, so an early wrong token stays in the context and shapes everything after it." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/autoregressive-drift.svg" class="img-fluid rounded z-depth-1" alt="Autoregressive generation drifting after an early wrong token" caption="<strong>Figure 20.</strong> Autoregressive generation. Each output is appended to the context. The model has no true continuation to fall back on, so an early wrong token stays in the context and shapes everything after it." %}
 </div>
 
 Generation is **sequential**: one token per step, until an end-of-sequence token is produced or a maximum number of new tokens is reached. (Real systems cache the keys and values of earlier tokens, the _KV cache_, so each step only computes the new position; but the steps themselves still run one after another.)
@@ -650,7 +650,7 @@ $$
 <!-- prettier-ignore-end -->
 
 <div id="fig-temperature">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/temperature.svg" class="img-fluid rounded z-depth-1" alt="Next-token probabilities at temperatures 0.1, 1 and 5" caption="<strong>Figure 21.</strong> Same logits, three temperatures. $T = 0.1$ puts essentially all mass on &quot;mat&quot; (greedy); $T = 5$ makes even &quot;piano&quot; a 7.6% pick." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/temperature.svg" class="img-fluid rounded z-depth-1" alt="Next-token probabilities at temperatures 0.1, 1 and 5" caption="<strong>Figure 21.</strong> Same logits, three temperatures. $T = 0.1$ puts essentially all mass on &quot;mat&quot; (greedy); $T = 5$ makes even &quot;piano&quot; a 7.6% pick." %}
 </div>
 
 #### Top-$$k$$ Sampling
@@ -658,7 +658,7 @@ $$
 Temperature alone can still pick absurd tokens from the long tail. **Top-$$k$$ sampling** keeps only the $$k$$ highest logits, sets the rest to $$-\infty$$, then applies the softmax. Non-top-$$k$$ tokens get probability exactly $$0$$, and the remaining $$k$$ probabilities sum to $$1$$ (the same $$-\infty$$ trick as the causal mask).
 
 <div id="fig-top-k">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/top-k.svg" class="img-fluid rounded z-depth-1" alt="Top-3 sampling: logits, masked logits, and softmax probabilities" caption="<strong>Figure 22.</strong> Top-$k$ with $k = 3$: only &quot;mat&quot;, &quot;floor&quot;, and &quot;sofa&quot; survive." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/top-k.svg" class="img-fluid rounded z-depth-1" alt="Top-3 sampling: logits, masked logits, and softmax probabilities" caption="<strong>Figure 22.</strong> Top-$k$ with $k = 3$: only &quot;mat&quot;, &quot;floor&quot;, and &quot;sofa&quot; survive." %}
 </div>
 
 Top-$$k$$ and temperature combine: first restrict to the top $$k$$, then divide by $$T$$, softmax, and sample. With $$k = 3$$ and $$T = 0.7$$ the example becomes $$(0.796,\ 0.061,\ 0.143)$$ for (mat, sofa, floor).
@@ -751,12 +751,12 @@ You do **not** have to write the architecture yourself unless you are building a
 | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------ |
 | High-level libraries (`transformers`, PEFT, Unsloth, Axolotl) | Pass a model ID or checkpoint path.                                                                                 | The library reads `config.json`, builds the matching architecture class, and loads the weights automatically. |
 | Custom or modified architectures                              | Start from a base model or config and attach or replace modules (classification head, reward head, adapter layers). | Pretrained parts load as usual; **new modules start with random weights**.                                    |
-| Raw PyTorch, no model hub                                     | Write the `nn.Module` yourself with matching layer names and shapes.                                                | Call `load_state_dict(...)`; any name or shape mismatch fails (this is what Chapter 5 did).                   |
+| Raw PyTorch, no model hub                                     | Write the `nn.Module` yourself with matching layer names and shapes.                                                | Call `load_state_dict(...)`; any name or shape mismatch fails (this is what we did for GPT-2 above).          |
 
 ### What Hugging Face Does for You
 
 <div id="fig-from-pretrained">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/from-pretrained.svg" class="img-fluid rounded z-depth-1" alt="from_pretrained steps: read config, build skeleton, load weights" caption="<strong>Figure 23.</strong> <code>from_pretrained</code> automates the three steps we did manually for GPT-2." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/from-pretrained.svg" class="img-fluid rounded z-depth-1" alt="from_pretrained steps: read config, build skeleton, load weights" caption="<strong>Figure 23.</strong> <code>from_pretrained</code> automates the three steps we did manually for GPT-2." %}
 </div>
 
 ```python
@@ -786,11 +786,7 @@ $$
 $$B$$ starts at zero, so at the start $$W' = W$$ and the model behaves exactly like the pretrained one.
 
 <div id="fig-lora">
-{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-from-scratch/lora.svg" class="img-fluid rounded z-depth-1" alt="LoRA: frozen W plus a low-rank product B times A" caption="<strong>Figure 24.</strong> LoRA: freeze $W$, train only the thin matrices $B$ and $A$." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/llm-gpt-pretraining/lora.svg" class="img-fluid rounded z-depth-1" alt="LoRA: frozen W plus a low-rank product B times A" caption="<strong>Figure 24.</strong> LoRA: freeze $W$, train only the thin matrices $B$ and $A$." %}
 </div>
 
 _Next in the series: [LLM Notebook 3: Fine-Tuning for Classification and Instructions]({% post_url 2026-12-13-llm-fine-tuning %})._
-
-### References
-
-- Raschka, S. (2024). [_Build a Large Language Model (From Scratch)_](https://www.manning.com/books/build-a-large-language-model-from-scratch). Manning.
