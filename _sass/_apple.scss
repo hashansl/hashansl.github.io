@@ -1988,3 +1988,31 @@ html[data-theme="dark"] {
   border-color: #b3cdf7;
   color: #0050a8;
 }
+
+// ── 16. Markdown tables in posts ─────────────────────────────────────────────
+
+.apple-post-content #markdown-content table:not(.table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1.25rem 0 1.5rem;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+
+  th,
+  td {
+    padding: 0.45rem 0.9rem;
+    border-bottom: 1px solid var(--apple-border);
+    vertical-align: top;
+  }
+
+  thead th {
+    border-bottom: 1px solid var(--apple-border-strong);
+    background-color: var(--apple-surface-alt);
+    font-weight: 600;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+}
