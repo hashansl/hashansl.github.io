@@ -1,0 +1,789 @@
+---
+layout: post
+title: "Causal Foundations 1: Seeing, Doing, and Reading Causal Diagrams"
+date: 2026-12-21 12:00:00 +0530
+description: The causal ideas to have in hand before studying applied causal inference, from seeing versus doing and Bayes' rule to chains, forks, colliders, and d-separation.
+tags: causal-inference statistics
+categories: research-notes
+featured: false
+giscus_comments: false
+related_posts: true
+toc:
+  sidebar: left
+---
+
+_This is the first post in my **Causal Foundations** series: the ideas I want in hand before working through applied causal inference methods such as matching, difference-in-differences, instrumental variables, regression discontinuity, and synthetic control. Later posts will continue from where this one stops._
+
+These are my study notes, written in my own words with worked examples. All figures are original, and the numbers in the worked examples are computed for these notes.
+
+The whole series rests on one claim: **data alone cannot answer causal questions; you also need a model of how the data were generated.** Each section below adds a tool for writing that model down or for using it. Each one ends with a question. If you can answer it, move on.
+
+## Mind over data
+
+> ##### Core idea
+>
+> Statistics learned to describe associations and then forbade itself from talking about causes. Modern causal inference gives causation its own language, so that causal questions can be stated precisely and, when the assumptions allow, answered from data.
+
+Three terms are worth keeping from the start.
+
+- **The inference engine.** You feed it three things: assumptions (a causal diagram), a query, and data. It tells you whether the query can be answered (_identifiability_), gives you a formula (the _estimand_), and you compute the _estimate_ from data.
+- **Causal diagram (DAG).** Arrows mean "listens to." $$X \to Y$$ means $$Y$$'s value is determined, in part, by $$X$$.
+- **The do-operator.** $$P(Y \mid X=x)$$ is what you _see_ when $$X$$ happens to be $$x$$. $$P(Y \mid \mathrm{do}(X=x))$$ is what happens when you _set_ $$X$$ to $$x$$. The two differ whenever there is confounding. The next subsection works through an example.
+
+<div id="fig-inference-engine">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/inference-engine.svg" class="img-fluid rounded z-depth-1" alt="Assumptions, query, and data feed an inference engine that decides whether the query can be answered, produces an estimand, and then an estimate" caption="<strong>Figure 1.</strong> The inference engine, simplified. The diagram and the query produce a formula. Data enter only at the last step, to turn the formula into a number." %}
+</div>
+
+### Seeing versus doing: a worked example
+
+Suppose doctors give a drug ($$D$$) mostly to _severe_ patients ($$S$$). Severity also lowers recovery ($$R$$) on its own. The left diagram in [Figure 2](#fig-seeing-vs-doing) shows this world.
+
+<div id="fig-seeing-vs-doing">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/seeing-vs-doing.svg" class="img-fluid rounded z-depth-1" alt="Two diagrams with severity, drug, and recovery; in the right one the arrow from severity into drug is cut" caption="<strong>Figure 2.</strong> Intervening deletes the arrows <em>into</em> the variable you set. Severity no longer predicts who is treated, so the back door $D \leftarrow S \to R$ is closed." %}
+</div>
+
+Here are the numbers. Half the patients are mild and half are severe.
+
+|              | Share who take the drug | Recovery with drug | Recovery without drug |
+| ------------ | :---------------------: | :----------------: | :-------------------: |
+| Mild (50%)   |           20%           |        90%         |          80%          |
+| Severe (50%) |           80%           |        50%         |          40%          |
+
+Within each group the drug adds 10 points. Now compute both quantities.
+
+**Seeing** (just look at who took the drug). Most drug takers are severe, so they recover less:
+
+$$
+P(R \mid D) = \frac{0.5(0.2)(0.9) + 0.5(0.8)(0.5)}{0.5(0.2)+0.5(0.8)} = 0.58,
+\qquad
+P(R \mid \text{no } D) = \frac{0.5(0.8)(0.8) + 0.5(0.2)(0.4)}{0.5} = 0.72 .
+$$
+
+**Doing** (imagine giving the drug to everyone, then to no one). Each severity group now keeps its natural 50% share:
+
+$$
+P(R \mid \mathrm{do}(D)) = 0.5(0.9) + 0.5(0.5) = 0.70,
+\qquad
+P(R \mid \mathrm{do}(\text{no } D)) = 0.5(0.8) + 0.5(0.4) = 0.60 .
+$$
+
+<div id="fig-drug-recovery">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/drug-recovery.svg" class="img-fluid rounded z-depth-1" alt="Bar chart: seeing gives 0.58 with drug and 0.72 without; doing gives 0.70 with drug and 0.60 without" caption="<strong>Figure 3.</strong> Same data, opposite conclusions. Seeing says the drug hurts by 14 points. Doing says it helps by 10. The difference is confounding by severity." %}
+</div>
+
+The doing formula is the **adjustment formula**: average the within-group effect over the population's mix of groups,
+
+$$
+P(R \mid \mathrm{do}(D)) = \sum_s P(R \mid D, s)\,P(s).
+$$
+
+This formula returns at the end of this post as the back-door adjustment. A randomized experiment gets the doing answer automatically, because a coin, not severity, decides who is treated. (The [geo RCT post]({% post_url 2026-12-10-geo-rct %}) is one example of that idea at work.)
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> Why is $$P(\text{recovery} \mid \text{took drug})$$ not the same as $$P(\text{recovery} \mid \mathrm{do}(\text{take drug}))$$?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: seeing vs. doing
+
+They differ because of **who chooses to take the drug**. In observational data, doctors give the drug mostly to severe patients. So the group that "took the drug" is mostly severe, and severe patients recover less no matter what.
+
+- $$P(\text{recovery}\mid\text{took drug}) = 0.58$$ answers: _among people who happened to take it, how many recovered?_ That number mixes two things: the drug's effect (good) and the fact that drug takers are sicker (bad).
+- $$P(\text{recovery}\mid\mathrm{do}(\text{take drug})) = 0.70$$ answers: _if everyone took it, how many would recover?_ Now severity no longer decides who is treated, so the severity mix stays at 50/50 and only the drug's effect remains.
+
+The two numbers would be equal only if nothing (like severity) affected both treatment and outcome, which is exactly what a randomized experiment guarantees.
+
+**Rule to remember.** Seeing conditions on a group that chose itself. Doing removes the choice. Whenever something drives both the treatment and the outcome, the two answers split apart.
+
+## Three rungs of causal questions
+
+> ##### Core idea
+>
+> Causal questions come in three levels, and you cannot climb to a higher level using only the tools of a lower one. Data sit on the first rung. Answering second- and third-rung questions requires a causal model.
+
+| Rung              | Activity  | Typical question                             | Notation                    |
+| ----------------- | --------- | -------------------------------------------- | --------------------------- |
+| 1. Association    | Seeing    | What does a symptom tell me about a disease? | $$P(y\mid x)$$              |
+| 2. Intervention   | Doing     | What happens if I raise the price?           | $$P(y\mid \mathrm{do}(x))$$ |
+| 3. Counterfactual | Imagining | Would she be alive had she not smoked?       | $$P(y_x \mid x', y')$$      |
+
+<div id="fig-causal-ladder">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/causal-ladder.svg" class="img-fluid rounded z-depth-1" alt="A three-rung ladder: seeing, doing, imagining, each with its notation, an example question, and who works there" caption="<strong>Figure 4.</strong> The ladder of causal questions. Each rung answers questions the rung below cannot." %}
+</div>
+
+A few points to keep:
+
+- Machine learning and deep learning, however impressive, operate on rung 1. They fit curves to associations.
+- Intervening on $$X$$ means deleting all arrows _into_ $$X$$ in the diagram. That one picture is the do-operator.
+- Counterfactuals sit on the top rung because they compare the actual world with one that did not happen. A vaccine that causes a rare fatal reaction can still save many more lives than it costs; only a comparison with the world without the vaccine shows this.
+
+### The firing squad
+
+One small diagram answers questions on all three rungs, which makes it the best example to work through. A court order (CO) leads a captain (C) to signal two soldiers, A and B, who fire at a prisoner. The prisoner dies (D) if either soldier fires.
+
+<div id="fig-firing-squad">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/firing-squad.svg" class="img-fluid rounded z-depth-1" alt="Firing squad diagram: court order to captain to soldiers A and B to death; on the right the arrow from captain to A is cut" caption="<strong>Figure 5.</strong> Left: the firing squad model. Right: $\mathrm{do}(A=\text{fires})$. The arrow from the captain into $A$ is cut, so A's firing tells you nothing about the court order or about B." %}
+</div>
+
+| Rung | Question                                                                  | Answer from the diagram                                                                                             |
+| :--: | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+|  1   | If A fired, did B fire?                                                   | Yes. A fired only if the captain signaled, so B fired too.                                                          |
+|  2   | No court order, but A fires on his own. Is the prisoner dead? Did B fire? | Dead, yes. B did not fire, because no order came. Since the arrow into A is cut, A's choice cannot signal an order. |
+|  3   | The prisoner is dead. Had A not fired, would he be alive?                 | No. B would still have fired, because the order existed.                                                            |
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> In the firing squad, if soldier A decides on his own to fire, would the prisoner be dead? Which rung is this question on, and which arrow do you delete to answer it?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: the firing squad, step by step
+
+**Short answer.** Yes, the prisoner is dead. This is a **rung 2** (doing) question, and you delete the arrow **Captain $$\to$$ Soldier A**. The interesting part is what happens to soldier B, so work through it slowly.
+
+**Step 1: write down the rules the diagram encodes.** Every arrow is a rule about who listens to whom.
+
+- The captain signals _if and only if_ the court orders the execution (CO $$\to$$ C).
+- Each soldier fires _if and only if_ the captain signals (C $$\to$$ A, C $$\to$$ B).
+- The prisoner dies if A fires _or_ B fires. One bullet is enough (A $$\to$$ D, B $$\to$$ D).
+
+Assume today the court gave **no order**. Then normally nobody fires and the prisoner lives.
+
+**Step 2: see why this is rung 2.** "A decides on his own to fire" means A breaks the rule. He does not fire because the captain signaled; he fires because he chose to. Nobody observed this in past data. You are asking what happens if you _reach into_ the system and set $$A = \text{fires}$$. That is $$\mathrm{do}(A=\text{fires})$$, the second rung.
+
+**Step 3: delete the right arrow.** Intervening on a variable removes the arrows _into_ it, because its usual causes no longer decide its value. The only arrow into A is Captain $$\to$$ A. Delete that and keep everything else. Arrows _out of_ A stay, because A's bullet still kills.
+
+**Step 4: compute in the edited diagram.**
+
+1. Court order: none (unchanged).
+2. Captain: no signal, because there is no order (unchanged).
+3. Soldier B: does not fire, because B still listens to the captain, who gave no signal.
+4. Soldier A: fires (we set this by hand).
+5. Death: A fired, and one bullet is enough, so **the prisoner is dead**.
+
+<div id="fig-firing-squad-see-do">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/firing-squad-see-do.svg" class="img-fluid rounded z-depth-1" alt="Two firing squad diagrams: observing A fire lets you infer backward to the order; setting A to fire does not" caption="<strong>Figure 6.</strong> Same event, &quot;A fires,&quot; two different meanings. Seeing it lets you reason backward up the arrows. Doing it does not, because A's firing no longer came from the captain." %}
+</div>
+
+**Step 5: compare with the rung 1 version.** Suppose instead you simply _saw_ A fire, with no explanation. Under the rules, A fires only when the captain signals, and the captain signals only when the court orders. So you would conclude that the court ordered it and that B fired too.
+
+|                   | Seeing: A fires | Doing: $$\mathrm{do}(A=\text{fires})$$ |
+| ----------------- | :-------------: | :------------------------------------: |
+| Court order?      | Yes (inferred)  |             No (unchanged)             |
+| Captain signaled? | Yes (inferred)  |                   No                   |
+| B fired?          |     **Yes**     |                 **No**                 |
+| Prisoner dead?    |       Yes       |                  Yes                   |
+
+The prisoner dies either way, so that part is easy. The difference shows up in B. Seeing A fire tells you something about the past (there was an order), so it tells you about B. Setting A to fire tells you nothing about the past, because you, not the captain, caused it.
+
+**Why this matters.** Imagine a machine trained on records of every past execution. In those records A and B always fire together, so it learns "A fires $$\Rightarrow$$ B fires." Asked about a rogue soldier, it would wrongly say B fired too. It cannot get the right answer from data alone, because the data never contain a rogue soldier. The diagram gets it right because it says _why_ A and B agree: they share a common cause, the captain. Rung 1 data cannot answer rung 2 questions without a causal model.
+
+**Rule to remember.** To answer "what if I _make_ $$X$$ happen," delete every arrow pointing _into_ $$X$$, set $$X$$ by hand, and let the effects flow forward along the remaining arrows. Never reason backward from a variable you set.
+
+## How statistics lost causation, and how path diagrams found it
+
+> ##### Core idea
+>
+> Francis Galton and Karl Pearson built statistics around correlation and treated causation as an unnecessary special case of it. Sewall Wright invented path diagrams, the first method that combined a causal model with data, and the statistics establishment ignored him for decades.
+
+Four ideas are worth keeping from this history:
+
+- **Regression to the mean** is a purely statistical (rung 1) pattern, not a causal force. Galton, studying the heights of fathers and sons, first mistook it for one.
+- **Spurious correlation:** two variables correlate because of a common cause, or because a sample mixes different populations, not because one causes the other. Pearson saw the problem but had no tool to fix it.
+- **Path diagrams** (Wright, 1920s): arrows plus path coefficients let you compute causal effects from correlations, _given_ the diagram. Wright used them on guinea pigs, to separate heredity from environment in coat color and to separate gestation time from growth rate in birth weight. Path diagrams are the ancestors of today's DAGs and structural equation models.
+- **Wright's lesson:** the causal assumptions come from you, not from the data. Data can only test some of them.
+
+<div id="fig-regression-to-mean">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/regression-to-mean.svg" class="img-fluid rounded z-depth-1" alt="Scatter of father and son heights with a 45 degree line and a flatter best-fit line" caption="<strong>Figure 7.</strong> Regression to the mean (simulated data). Sons of very tall fathers are tall, but closer to average than their fathers. The fit line is flatter than the 45&deg; line only because the correlation is below 1, not because anything pulls sons toward the middle." %}
+</div>
+
+<div id="fig-path-diagram">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/path-diagram.svg" class="img-fluid rounded z-depth-1" alt="Path diagram: heredity and environment point to development, which points to the outcome, with path coefficients a, b, c" caption="<strong>Figure 8.</strong> A path diagram in Wright's style (simplified): heredity $H$ and environment $E$ shape development $D$, which shapes coat pattern or weight $W$. Each arrow gets a coefficient. The effect of $H$ on $W$ along the path is $a \times c$." %}
+</div>
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> Tall fathers tend to have slightly shorter sons. Does this mean anything is pulling the sons down?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: regression to the mean
+
+**Short answer.** No. Nothing pulls the sons down. This is **regression to the mean**, a rung 1 pattern that appears whenever two measurements are imperfectly correlated.
+
+**Step 1: split height into two parts.** Think of anyone's height as a _family_ part (genes shared with relatives) plus a _luck_ part (nutrition, chance, measurement) that is not passed on.
+
+$$
+\text{Father} = G + L_F, \qquad \text{Son} = G + L_S .
+$$
+
+<div id="fig-height-fork">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/height-fork.svg" class="img-fluid rounded z-depth-1" alt="Fork: a shared family part points to both father's and son's height, each with its own luck term" caption="<strong>Figure 9.</strong> Fathers and sons correlate only through the shared family part (a fork). Each has his own luck, which is not inherited." %}
+</div>
+
+**Step 2: ask why a father is very tall.** A father who is 6 inches above average is probably tall for two reasons: good genes _and_ good luck. Extreme values are where luck piles up.
+
+**Step 3: ask what the son inherits.** The son gets the genes but not the father's luck. His own luck is average, on average. So he is tall, but closer to average than his father.
+
+**With numbers.** Average height is 69 inches and the father–son correlation is about 0.5. A 75-inch father (6 above average) predicts a son of about $$69 + 0.5 \times 6 = 72$$ inches. Tall, but only 3 above average.
+
+**Step 4: run the test that proves no force exists.** Run it backward. Tall _sons_ also tend to have shorter _fathers_. Sons cannot pull their fathers down through time. The pattern goes both ways because it comes from imperfect correlation, not from causation.
+
+**Why this matters for you.** The stores, ads, or regions that did best last quarter will usually do a bit worse this quarter, even with no change. If you treat the worst performers and they "improve," some of that is regression to the mean, not your treatment. This is one reason difference-in-differences needs a control group: the controls regress too, and subtracting them removes it.
+
+**Rule to remember.** Whenever you select on an extreme value, expect the next measurement to move toward the average. Do not invent a cause for it.
+
+### Bayesian updating, simplified
+
+Bayesian statistics and causal inference share one thing: both admit that the analyst brings knowledge from outside the data. This subsection shows what Bayesian analysis actually does, step by step, so that the comparison at its end makes sense. The next section builds directly on it.
+
+**The idea in one line.** Prior belief $$+$$ new evidence $$\to$$ revised belief.
+
+#### The ingredients
+
+| Name                | Symbol              | What it is, in the coin example                                                             |
+| ------------------- | ------------------- | ------------------------------------------------------------------------------------------- |
+| Unknown (parameter) | $$\theta$$          | The coin's true chance of heads. You never observe it directly.                             |
+| Data                | $$y$$               | What you observed: 9 heads in 10 tosses.                                                    |
+| Prior               | $$P(\theta)$$       | How plausible each value of $$\theta$$ was _before_ the tosses.                             |
+| Likelihood          | $$P(y\mid\theta)$$  | For each candidate $$\theta$$: if this were the true value, how likely were the data I saw? |
+| Posterior           | $$P(\theta\mid y)$$ | How plausible each value of $$\theta$$ is _after_ the tosses.                               |
+
+Bayes' rule ties them together:
+
+$$
+\underbrace{P(\theta\mid y)}_{\text{posterior}} \;=\; \frac{\overbrace{P(y\mid\theta)}^{\text{likelihood}}\;\times\;\overbrace{P(\theta)}^{\text{prior}}}{\underbrace{P(y)}_{\text{sum over all }\theta}}
+\qquad\text{or simply}\qquad
+\text{posterior} \;\propto\; \text{likelihood} \times \text{prior}.
+$$
+
+The denominator does no real work. It is just the total of the numerators, used to make the posterior add up to 1.
+
+#### Under the hood: three candidate coins
+
+To see the machinery, pretend the coin can only be one of three types: fair ($$\theta=0.5$$), somewhat loaded ($$\theta=0.7$$), or very loaded ($$\theta=0.9$$). We toss it 10 times and get 9 heads.
+
+**Step 1: what the data do.** The data never touch $$\theta$$ directly. Instead, the data _score_ each candidate. For each $$\theta$$, ask how likely "9 heads, then 1 tail" would be if that $$\theta$$ were true:
+
+$$
+P(y\mid\theta) = \theta^{9}(1-\theta)^{1}.
+$$
+
+|                                   | Fair (0.5) | Somewhat loaded (0.7) | Very loaded (0.9) |
+| --------------------------------- | :--------: | :-------------------: | :---------------: |
+| Likelihood $$\theta^9(1-\theta)$$ |  0.00098   |        0.0121         |      0.0387       |
+| Relative to fair                  |     1      |          12           |        40         |
+
+The data favor "very loaded" 40 to 1 over "fair." This ratio is the entire contribution of the data. The data are the same no matter who analyzes them, so this row is the same for everyone.
+
+**Step 2: what the prior does.** Now two people look at the same tosses with different backgrounds.
+
+- _Grocery coin._ An ordinary quarter from the corner store. Almost certainly fair: prior $$0.90, 0.08, 0.02$$.
+- _Gambler's coin._ Handed to you by a shady gambler. Possibly rigged: prior $$0.40, 0.30, 0.30$$.
+
+**Step 3: multiply, then rescale to sum to 1.**
+
+|             |                                   |   Fair   | Somewhat |   Very   |
+| ----------- | --------------------------------- | :------: | :------: | :------: |
+| **Grocery** | Prior                             |   0.90   |   0.08   |   0.02   |
+|             | $$\times$$ Likelihood             | 0.00098  |  0.0121  |  0.0387  |
+|             | $$=$$ Product                     | 0.00088  | 0.00097  | 0.00077  |
+|             | **Posterior** (product ÷ 0.00262) | **0.34** | **0.37** | **0.30** |
+| **Gambler** | Prior                             |   0.40   |   0.30   |   0.30   |
+|             | $$\times$$ Likelihood             | 0.00098  |  0.0121  |  0.0387  |
+|             | $$=$$ Product                     | 0.00039  | 0.00363  | 0.01162  |
+|             | **Posterior** (product ÷ 0.01565) | **0.02** | **0.23** | **0.74** |
+
+<div id="fig-coin-priors">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/coin-priors.svg" class="img-fluid rounded z-depth-1" alt="Two bar charts of prior and posterior over fair, somewhat loaded, and very loaded coins" caption="<strong>Figure 10.</strong> Same data, different priors. Both people shift belief toward &quot;loaded,&quot; because the data pushed them the same way. The grocery-coin person still gives &quot;fair&quot; a one-in-three chance. The gambler's-coin person is now fairly sure it is rigged." %}
+</div>
+
+**What just happened.** Each candidate's new weight is its old weight times how well it predicted the data. Candidates that predicted the data well grow; those that predicted badly shrink. Then everything is rescaled to total 1. That is all Bayes' rule does.
+
+Two consequences follow:
+
+- **A zero prior can never recover.** If you give "very loaded" a prior of 0, its product is 0 no matter how strong the evidence. Never put zero on something that is merely unlikely.
+- **Uninformative data change nothing.** If the data were equally likely under every candidate, every weight is multiplied by the same number, and the posterior equals the prior.
+
+#### The realistic version: every value of θ at once
+
+In practice $$\theta$$ can be any number between 0 and 1, so the prior is a curve, not three bars. The standard choice for a probability is a **Beta**$$(a,b)$$ prior. Read $$a$$ and $$b$$ as _imaginary tosses you have already seen_: $$a$$ heads and $$b$$ tails. The update is then just counting:
+
+$$
+\text{Beta}(a,\,b) \;\xrightarrow{\;h \text{ heads},\ t \text{ tails}\;}\; \text{Beta}(a+h,\; b+t).
+$$
+
+The posterior mean is a weighted average of what you believed and what you saw:
+
+$$
+\text{posterior mean} = \frac{a+h}{a+b+n}
+= \underbrace{\frac{a+b}{a+b+n}}_{\text{weight on prior}}\cdot\frac{a}{a+b}
+\;+\; \underbrace{\frac{n}{a+b+n}}_{\text{weight on data}}\cdot\frac{h}{n}.
+$$
+
+The prior counts as $$a+b$$ tosses of evidence. The data count as $$n$$ tosses. Whichever is bigger dominates.
+
+| Prior                          | Means                                  | After 9/10 | After 900/1000 |
+| ------------------------------ | -------------------------------------- | :--------: | :------------: |
+| Beta(1,1), "no idea"           | 2 imaginary tosses                     |    0.83    |      0.90      |
+| Beta(50,50), ordinary quarter  | 100 imaginary tosses, centered on fair |    0.54    |      0.86      |
+| Beta(8,2), suspect heads-heavy | 10 imaginary tosses, 80% heads         |    0.85    |      0.90      |
+| No prior (just the data)       |                                        |    0.90    |      0.90      |
+
+<div id="fig-beta-updates">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/beta-updates.svg" class="img-fluid rounded z-depth-1" alt="Two panels of prior, likelihood, and posterior curves for 10 and 1000 tosses" caption="<strong>Figure 11.</strong> Prior is Beta(50,50) in both panels. The posterior lands between the prior and the likelihood (each curve scaled to the same peak height). Left: 10 tosses are weak evidence against 100 imaginary fair tosses, so the posterior stays near 0.54. Right: 1000 real tosses overwhelm the prior, and the posterior moves to 0.86, close to what the data alone say." %}
+</div>
+
+#### Updating over time
+
+Today's posterior becomes tomorrow's prior. If you see 5 tosses on Monday and 5 on Tuesday, updating twice gives exactly the same answer as updating once with all 10. The order does not matter either. This is why Bayesian analysis fits naturally with learning as evidence arrives.
+
+#### Where do priors come from?
+
+- **Earlier data.** A previous study, last year's campaign, or yesterday's posterior.
+- **Domain knowledge.** Physical limits and expert judgment: a coin's $$\theta$$ is between 0 and 1, an ad's ROI is unlikely to be 50 to 1, a price elasticity is almost surely negative.
+- **Experiments feeding models.** In marketing mix modeling, the lift measured in a geo experiment is often used as the prior for that channel's effect. The model then refines it with time series data.
+- **Weakly informative defaults.** When you know little, use a wide prior that only rules out absurd values. It keeps estimates stable without pushing the answer.
+
+A good habit is a _prior check_: simulate data from the prior alone and ask whether it looks like a believable world.
+
+#### Priors versus diagrams
+
+|                 | Bayesian prior                                                     | Causal diagram                                                                  |
+| --------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| What it states  | How plausible each parameter value is                              | Which variables listen to which                                                 |
+| Language        | Probability                                                        | Arrows (and missing arrows)                                                     |
+| Rung            | 1 (it updates associations)                                        | Needed for rungs 2 and 3                                                        |
+| More data       | Washes the prior out; everyone converges                           | Does _not_ wash it out; two people with different diagrams can disagree forever |
+| Shared strength | Once assumptions are agreed, a fully objective way to use new data | Same                                                                            |
+
+So Bayesian analysis and causal analysis both admit outside knowledge. The difference is the _kind_ of knowledge. A prior about $$\theta$$ can be corrected by enough data. An assumption about arrows cannot, because data describe associations and the same associations fit many diagrams. That is why causal inference needs a new language, which the next section begins to build.
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> Two analysts study the same coin. One starts with Beta(50,50), the other with Beta(1,1). After 10,000 tosses with 7,000 heads, will they disagree much? Would the same be true for two analysts with different causal diagrams?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: priors wash out, diagrams do not
+
+**Short answer.** No, they will agree almost exactly. But two people with different causal diagrams can disagree no matter how much data they have.
+
+**Step 1: compute both posteriors.**
+
+$$
+\text{Beta}(50,50) \to \text{Beta}(7050,\,3050):\ \text{mean} = \tfrac{7050}{10100} \approx 0.698,
+\qquad
+\text{Beta}(1,1) \to \text{Beta}(7001,\,3001):\ \text{mean} = \tfrac{7001}{10002} \approx 0.700.
+$$
+
+**Step 2: see why.** The first prior is worth 100 tosses, the second 2. Against 10,000 real tosses, both are tiny, so the data dominate. The weight on the prior is $$100/10100 \approx 1\%$$ for the first analyst and essentially 0 for the second.
+
+**Step 3: compare with diagrams.** Suppose one analyst believes $$X\to Y$$ and another believes $$X\leftarrow Z\to Y$$ with no arrow from $$X$$ to $$Y$$. Both diagrams can produce the same correlation between $$X$$ and $$Y$$. More observational data only make that correlation more precise. Neither analyst is ever forced to change their mind. Only an intervention (rung 2), or extra knowledge about $$Z$$, can separate them.
+
+**Rule to remember.** Data correct beliefs about _numbers_. Data alone cannot correct beliefs about _arrows_.
+
+## From evidence to causes
+
+> ##### Core idea
+>
+> Bayesian networks let a machine update beliefs efficiently across many variables. They are rung 1 tools, but their structure is built from three basic junctions, and those same junctions govern how information flows in a causal diagram.
+
+### Forward vs. inverse probability
+
+Everything else in this section rests on this distinction.
+
+- **Forward probability:** $$P(\text{effect}\mid\text{cause})$$. You know the cause and predict the effect. _The table is 10 feet long; where will the ball stop?_
+- **Inverse probability:** $$P(\text{cause}\mid\text{effect})$$. You see the effect and reason back to the cause. _The ball stopped 1 foot from the end; how long is the table?_
+
+<div id="fig-forward-inverse">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/forward-inverse.svg" class="img-fluid rounded z-depth-1" alt="Cause and effect boxes with a forward arrow from cause to effect and an inverse arrow back" caption="<strong>Figure 12.</strong> Forward probability runs in the causal direction, from cause to effect. Inverse probability runs against it. Bayes' rule converts one into the other." %}
+</div>
+
+#### Why forward is easy and inverse is hard
+
+**Bayes' billiard table.** A ball bounces around a table of length $$L$$ and stops at a random point.
+
+- _Forward:_ if $$L=12$$ feet, the chance it stops within 1 foot of the end is $$1/12$$. In general it is $$x/L$$. This is easy, because you reason in the same direction as the physics.
+- _Inverse:_ the ball stopped 1 foot from the end. Is the table 10, 50, or 100 feet long? Intuition says shorter is more likely, but it cannot say _how much_ more likely.
+
+Bayes' rule answers it. Say the three lengths are equally likely beforehand. The forward probability of the ball landing at that spot is proportional to $$1/L$$, so each candidate's weight is:
+
+| Table length $$L$$                             |  10 ft   |  50 ft   |  100 ft  |
+| ---------------------------------------------- | :------: | :------: | :------: |
+| Prior                                          |   1/3    |   1/3    |   1/3    |
+| Forward probability $$\propto 1/L$$            |   0.10   |   0.02   |   0.01   |
+| **Inverse probability** (rescaled to sum to 1) | **0.77** | **0.15** | **0.08** |
+
+So 50 feet is exactly twice as likely as 100 feet, and 10 feet is the favorite. You never had to reason backward yourself. You supplied forward probabilities and a prior, and arithmetic did the reversing. That is Bayes' whole contribution.
+
+**The general point.** A cause produces an effect in one way, so the forward direction is natural. An effect can come from many causes (a broken window: which boy, a ball or a rock, the wind?), so the inverse direction requires keeping track of all the alternatives and how common each one is. That is a detective's job.
+
+#### Where Bayes' rule comes from: the teahouse
+
+Bayes' rule can be derived from nothing more than counting customers. It is worth following every step, because the rule stops looking mysterious once you see that it is just one number counted two ways.
+
+**The data.** Twelve customers walk into a teahouse (made-up data). For each one we record whether they ordered tea ($$T$$) and whether they ordered scones ($$S$$).
+
+| Customer |   1   |  2  |  3  |  4  |   5   |  6  |  7  |   8   |  9  | 10  | 11  |  12   |
+| -------- | :---: | :-: | :-: | :-: | :---: | :-: | :-: | :---: | :-: | :-: | :-: | :---: |
+| Tea      |   ✓   |     |     |     |   ✓   |  ✓  |  ✓  |   ✓   |  ✓  |  ✓  |     |   ✓   |
+| Scones   |   ✓   |  ✓  |     |     |   ✓   |     |     |   ✓   |     |     |     |   ✓   |
+| Both     | **✓** |     |     |     | **✓** |     |     | **✓** |     |     |     | **✓** |
+
+<div id="fig-teahouse-venn">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/teahouse-venn.svg" class="img-fluid rounded z-depth-1" alt="Venn diagram of 12 customers: 8 ordered tea, 5 ordered scones, 4 ordered both" caption="<strong>Figure 13.</strong> The same 12 customers as a Venn diagram. The overlap (customers 1, 5, 8, 12) is the quantity we will count twice." %}
+</div>
+
+**Step 1: count "both" starting from tea.** First ask how many ordered tea, then how many of those also ordered scones.
+
+$$
+P(T) = \frac{8}{12} = \frac{2}{3},
+\qquad
+P(S\mid T) = \frac{4}{8} = \frac{1}{2}
+\quad\Longrightarrow\quad
+P(S \text{ and } T) = P(S\mid T)\,P(T) = \frac{1}{2}\cdot\frac{2}{3} = \frac{1}{3}.
+$$
+
+In words: two thirds of customers order tea, and half of those add scones, so one third order both. Check against the table: 4 of 12 is indeed $$1/3$$.
+
+**Step 2: count "both" starting from scones.** Now go in the other order: how many ordered scones, then how many of those also ordered tea.
+
+$$
+P(S) = \frac{5}{12},
+\qquad
+P(T\mid S) = \frac{4}{5}
+\quad\Longrightarrow\quad
+P(S \text{ and } T) = P(T\mid S)\,P(S) = \frac{4}{5}\cdot\frac{5}{12} = \frac{1}{3}.
+$$
+
+Same answer, as it must be: we counted the same four people. The order in which customers announce their choices makes no difference to how many ordered both.
+
+<div id="fig-teahouse-routes">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/teahouse-routes.svg" class="img-fluid rounded z-depth-1" alt="Two routes from all 12 customers to the 4 who ordered both, one through tea and one through scones" caption="<strong>Figure 14.</strong> Two routes to the same overlap. Multiplying along each route must give the same number." %}
+</div>
+
+**Step 3: use Euclid's logic.** Two things equal to the same thing are equal to each other. Step 1 and Step 2 both equal $$P(S \text{ and } T)$$, so
+
+$$
+\begin{equation}
+P(S\mid T)\,P(T) \;=\; P(T\mid S)\,P(S). \label{eq:bayes}
+\end{equation}
+$$
+
+This innocent line _is_ Bayes' rule. It involves nothing more than conditional probability plus ancient Greek logic.
+
+**Step 4: rearrange to the familiar form.** Divide both sides by $$P(S)$$:
+
+$$
+\boxed{\;P(T\mid S) = \frac{P(S\mid T)\,P(T)}{P(S)}\;}
+$$
+
+Read it as: if you know one direction, $$P(S\mid T)$$, and how common each event is, $$P(T)$$ and $$P(S)$$, you can compute the other direction, $$P(T\mid S)$$.
+
+**Step 5: answer the boss's question.** You left the spreadsheet at home. You remember only three facts: half of tea drinkers order scones, two thirds of customers order tea, and five twelfths order scones. Your boss asks what fraction of scone eaters order tea. Plug into \eqref{eq:bayes}:
+
+$$
+P(T\mid S)\cdot\frac{5}{12} = \frac{1}{2}\cdot\frac{2}{3} = \frac{1}{3}
+\quad\Longrightarrow\quad
+P(T\mid S) = \frac{1/3}{5/12} = \frac{4}{5}.
+$$
+
+That is the only value that makes the equation true, and it matches the table (4 of the 5 scone eaters drank tea). You reversed a conditional probability without seeing the data.
+
+**Step 6: read the same rule as belief updating.** Now picture one customer walking in.
+
+- _Before she orders anything:_ from past customers, you believe she wants tea with probability $$P(T) = 2/3$$. This is the **prior**.
+- _She orders scones first:_ new evidence. Your belief rises to $$P(T\mid S) = 4/5$$. This is the **posterior**. You might even ask, "Tea with that?"
+
+How much did the evidence move you? Rewrite the rule as
+
+$$
+P(T\mid S) = \underbrace{\frac{P(S\mid T)}{P(S)}}_{\text{likelihood ratio}} \times P(T)
+= \frac{1/2}{5/12}\times\frac{2}{3} = 1.2 \times \frac{2}{3} = \frac{4}{5}.
+$$
+
+Ordering scones is 1.2 times more common among tea drinkers than among customers in general, so it nudges the belief up by a factor of 1.2. The mammogram example below uses exactly this form, with a factor of about 6.
+
+**Step 7: see what the teahouse hides.** The example is too easy, and it hides two objections that made Bayes' rule controversial for 250 years.
+
+- **Philosophical.** In the teahouse, probabilities are proportions of customers. But we then used them as _degrees of belief_ about one customer. Who says beliefs should behave like proportions in data?
+- **Practical.** Here we had all the data, so we could compute either direction directly and did not need Bayes' rule. In real problems you usually know only one direction well (for example, a test's sensitivity) and must supply a prior from judgment. That subjectivity is what bothered frequentists.
+
+**Why tea and scones, not cause and effect?** Ordering tea does not cause ordering scones, so neither direction is "forward." The derivation works either way. Direction matters once one event causes the other, which is the mammogram case below.
+
+#### The mammogram: confusing the two directions
+
+Here $$D$$ = has cancer and $$T$$ = positive test, for a 40-year-old woman.
+
+| Quantity                         | Value                                                           | Meaning                                      |
+| -------------------------------- | --------------------------------------------------------------- | -------------------------------------------- |
+| Prior $$P(D)$$                   | 1/700                                                           | How common the disease is in her group       |
+| Forward $$P(T\mid D)$$           | 73%                                                             | Sensitivity: the test catches 73% of cancers |
+| Forward $$P(T\mid \text{no }D)$$ | 12%                                                             | False positive rate                          |
+| $$P(T)$$                         | $$\frac{1}{700}(0.73) + \frac{699}{700}(0.12) \approx 12.1\%$$  | All positive tests, from both groups         |
+| **Inverse** $$P(D\mid T)$$       | $$\frac{0.73}{0.121}\times\frac{1}{700} \approx \frac{1}{116}$$ | What she actually wants to know: under 1%    |
+
+A memorable way to write Bayes' rule here is
+
+$$
+\text{updated belief} = \underbrace{\frac{P(T\mid D)}{P(T)}}_{\text{likelihood ratio} \approx 6} \times \text{prior belief}.
+$$
+
+A positive test multiplies her probability of cancer by about 6. But six times a very small number is still a small number. [Figure 15](#fig-mammogram-tree) shows the same calculation with counts.
+
+<div id="fig-mammogram-tree">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/mammogram-tree.svg" class="img-fluid rounded z-depth-1" alt="Tree of 7,000 women split by cancer status and then by test result" caption="<strong>Figure 15.</strong> Bayes' rule with counts. Of the $7+839=846$ positive tests, only 7 are cancer: $7/846 \approx 0.8\%$, about 1 in 116. A low base rate swamps a good test." %}
+</div>
+
+**The classic mistake** is reading the forward number as if it were the inverse number: "the test is 73% accurate, so I probably have cancer." $$P(T\mid D) = 73\%$$ but $$P(D\mid T) < 1\%$$. Same two events, opposite directions, wildly different values.
+
+#### Forward probabilities are stable; inverse ones are not
+
+Now take a woman with a high-risk gene: prior $$1/20$$ instead of $$1/700$$. The test is the same machine, so the forward probabilities do not change. The inverse probability does:
+
+$$
+P(T) = 0.05(0.73) + 0.95(0.12) \approx 0.15,
+\qquad
+P(D\mid T) = \frac{0.05 \times 0.73}{0.15} \approx 24\%.
+$$
+
+<div id="fig-mammogram-stable">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/mammogram-stable.svg" class="img-fluid rounded z-depth-1" alt="Bar chart: forward probability is 73 percent for both women; inverse probability is 0.9 percent for a typical woman and 24 percent for a high-risk woman" caption="<strong>Figure 16.</strong> The forward probability is a property of the test, so it is the same for everyone. The inverse probability depends on who is being tested, through the prior." %}
+</div>
+
+This is why doctors publish forward probabilities (sensitivity, false positive rate): they travel from patient to patient. It is also why Bayesian networks store forward probabilities along each arrow and compute inverse probabilities only when asked. And it is an early hint of a big theme: **relationships in the causal direction are stable across settings**, which is what makes causal models reusable.
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> Of customers who cancel their subscription, 60% filed a complaint in the prior month. Of customers who stay, 10% did. Each month 5% of customers cancel. A customer just filed a complaint. Which of these numbers are forward probabilities, and what is the chance this customer cancels?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: forward vs. inverse in a churn problem
+
+**Step 1: label the directions.** Here cancelling is the hidden state and the complaint is the signal we observe, so treat "cancels" like the disease and "complaint" like the test.
+
+- Forward: $$P(\text{complaint}\mid\text{cancels}) = 0.60$$ and $$P(\text{complaint}\mid\text{stays}) = 0.10$$.
+- Prior: $$P(\text{cancels}) = 0.05$$.
+- Wanted (inverse): $$P(\text{cancels}\mid\text{complaint})$$.
+
+**Step 2: find the total chance of a complaint.**
+
+$$
+P(\text{complaint}) = 0.05(0.60) + 0.95(0.10) = 0.030 + 0.095 = 0.125.
+$$
+
+**Step 3: apply Bayes' rule.**
+
+$$
+P(\text{cancels}\mid\text{complaint}) = \frac{0.030}{0.125} = 0.24.
+$$
+
+**In counts.** Out of 1,000 customers, 50 cancel and 30 of them complained. Of the 950 who stay, 95 complained. So there are 125 complaints, of which 30 come from cancellers: $$30/125 = 24\%$$.
+
+**Read it.** A complaint raises the chance of cancelling from 5% to 24%, almost five times. But most complainers (76%) still stay. Saying "60% of churners complained, so complainers will churn" confuses the forward and inverse directions.
+
+**Rule to remember.** Before using any conditional probability, ask which way it points. Forward numbers describe the mechanism; inverse numbers answer your question and always need the prior.
+
+### The three junctions
+
+Memorize these three; everything that follows in this series depends on them.
+
+<div id="fig-three-junctions">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/three-junctions.svg" class="img-fluid rounded z-depth-1" alt="Chain A to B to C, fork with B pointing to A and C, collider with A and C pointing to B" caption="<strong>Figure 17.</strong> The three junctions, each with an everyday example." %}
+</div>
+
+- **Chain** $$A\to B\to C$$: $$A$$ and $$C$$ are associated. Conditioning on $$B$$ _blocks_ the flow.
+- **Fork** $$A\leftarrow B\to C$$: $$A$$ and $$C$$ are associated through the common cause. Conditioning on $$B$$ _blocks_ the flow. This is confounding.
+- **Collider** $$A\to B\leftarrow C$$: $$A$$ and $$C$$ are independent. Conditioning on $$B$$ _opens_ the flow and creates a false association. This is the dangerous one.
+
+<div id="fig-conditioning-junctions">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/conditioning-junctions.svg" class="img-fluid rounded z-depth-1" alt="The three junctions with the middle node shaded: chain and fork are closed, collider is opened with a spurious link" caption="<strong>Figure 18.</strong> What happens when you condition on (control for, stratify by, select on) the middle node. Gray means &quot;conditioned on.&quot;" %}
+</div>
+
+<div id="fig-collider-bias">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/collider-bias.svg" class="img-fluid rounded z-depth-1" alt="Scatter of talent against beauty; famous people above a diagonal line show a negative relationship" caption="<strong>Figure 19.</strong> Collider bias (simulated data). Talent and beauty are unrelated across all the dots. Fame requires enough of either one, so among the famous (red, above the dashed line) they look negatively related." %}
+</div>
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> Among film stars, talent and beauty appear negatively correlated. Which junction explains this, and what did selecting "stars" do?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: collider bias
+
+**Short answer.** A **collider**: Talent $$\to$$ Celebrity $$\leftarrow$$ Beauty. Selecting only celebrities **conditions on the collider**, which creates a negative link between two traits that are unrelated in the population.
+
+**Step 1: set it up.** Suppose talent and beauty are independent coin flips, each 50/50. You become famous if you have _at least one_ of them.
+
+| Type                   | Share of population | Famous? |
+| ---------------------- | :-----------------: | :-----: |
+| Talented and beautiful |         25%         |   Yes   |
+| Talented only          |         25%         |   Yes   |
+| Beautiful only         |         25%         |   Yes   |
+| Neither                |         25%         |   No    |
+
+**Step 2: look only at the famous.** Three types remain, each one third of celebrities.
+
+- Among _beautiful_ celebrities (talented and beautiful, beautiful only), half are talented.
+- Among _not beautiful_ celebrities (talented only), **all** are talented.
+
+So among celebrities, being beautiful makes talent _less_ likely (1/2 instead of 1). A negative correlation appears from nothing.
+
+**Step 3: get the intuition.** If a famous person is not beautiful, something else must explain the fame, so they must be talented. Knowing one cause of a collider tells you about the other cause. This is called _explaining away_.
+
+**Why this matters for you.** Analyzing only customers who converted, only campaigns that were kept, or only firms that survived is conditioning on a collider. Patterns found inside that selected group can be pure artifacts of the selection.
+
+**Rule to remember.** Two independent causes of the same effect become dependent once you look only at cases where the effect happened.
+
+## d-separation: reading the whole diagram
+
+**Why it matters.** The three junctions describe what happens at _one_ middle node. Real diagrams have long paths with many junctions, and often several paths between the same two variables. d-separation is the rule that combines all the junctions along all the paths into one verdict: _are $$X$$ and $$Y$$ independent once we condition on a set $$Z$$?_
+
+If the junctions are keyholes, d-separation is the key. It does three jobs:
+
+1. **It makes a diagram testable.** Every d-separation in the diagram is a prediction about the data: a conditional independence that must hold if the diagram is right. If the data violate it, the diagram is wrong.
+2. **It tells you what to control for.** Confounding is an open non-causal path. The back-door criterion, previewed [at the end of this post](#looking-ahead-the-back-door-criterion), is just d-separation applied to those paths.
+3. **It links pictures to probabilities.** It translates arrows (causal assumptions) into independences (things you can see in data). That bridge is what Bayesian networks contributed to causal inference.
+
+### The rule
+
+A **path** is any sequence of connected arrows between two variables, ignoring their direction. Given a set $$Z$$ of variables you condition on, a path is **blocked** if it contains at least one of these:
+
+- a **chain** $$\to B \to$$ or **fork** $$\leftarrow B \to$$ whose middle node $$B$$ is _in_ $$Z$$;
+- a **collider** $$\to B \leftarrow$$ whose middle node $$B$$ is _not_ in $$Z$$ and has _no descendant_ in $$Z$$.
+
+Otherwise the path is **open**. $$X$$ and $$Y$$ are **d-separated** by $$Z$$ if _every_ path between them is blocked. Then, in any data generated by the diagram,
+
+$$
+X \perp\!\!\!\perp Y \mid Z \qquad (\text{$X$ is independent of $Y$ given $Z$}).
+$$
+
+Think of each path as a pipe and each junction as a valve. Information flows from $$X$$ to $$Y$$ only through a pipe whose valves are all open. One closed valve closes the whole pipe. Chains and forks start open and close when you condition. Colliders start closed and open when you condition.
+
+**The descendant clause.** Conditioning on a _consequence_ of a collider partly opens the collider too. Example: Talent $$\to$$ Celebrity $$\leftarrow$$ Beauty, and Celebrity $$\to$$ Magazine covers. Looking only at people with many magazine covers is almost the same as selecting celebrities, so talent and beauty become negatively related there as well.
+
+### How to check, step by step
+
+1. List every path between $$X$$ and $$Y$$ (the direction of arrows does not matter for being a path).
+2. For each path, walk through each middle node and label the junction: chain, fork, or collider.
+3. Mark each junction open or blocked using the rule and your conditioning set $$Z$$.
+4. A path is blocked if any junction on it is blocked.
+5. $$X$$ and $$Y$$ are d-separated if all paths are blocked.
+
+### Worked example
+
+<div id="fig-practice-dag">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/practice-dag.svg" class="img-fluid rounded z-depth-1" alt="Practice diagram with X, Y, a common cause A, a mediator M, a collider C, and its descendant D" caption="<strong>Figure 20.</strong> A practice diagram. $A$ is a common cause of $X$ and $Y$. $M$ carries $X$'s effect to $Y$. $C$ is a common effect of $X$ and $Y$, and $D$ is a descendant of $C$." %}
+</div>
+
+There are three paths between $$X$$ and $$Y$$:
+
+$$
+\text{(1)}\ X \to M \to Y \qquad
+\text{(2)}\ X \leftarrow A \to Y \qquad
+\text{(3)}\ X \to C \leftarrow Y
+$$
+
+| Condition on    | Path 1 (chain at $$M$$) | Path 2 (fork at $$A$$) | Path 3 (collider at $$C$$) | Verdict                                             |
+| --------------- | :---------------------: | :--------------------: | :------------------------: | --------------------------------------------------- |
+| nothing         |          open           |          open          |          blocked           | dependent                                           |
+| $$\{A\}$$       |          open           |        blocked         |          blocked           | dependent (only through $$M$$)                      |
+| $$\{A, M\}$$    |         blocked         |        blocked         |          blocked           | **d-separated**: $$X \perp\!\!\!\perp Y \mid A, M$$ |
+| $$\{A, M, C\}$$ |         blocked         |        blocked         |          **open**          | dependent again                                     |
+| $$\{A, M, D\}$$ |         blocked         |        blocked         | **open** (via descendant)  | dependent again                                     |
+
+Two lessons from the table:
+
+- Adding a variable to $$Z$$ can _create_ dependence. Going from $$\{A,M\}$$ to $$\{A,M,C\}$$ reopens path 3. "Control for more" is not always safer.
+- You did not need any data to fill in this table. The diagram alone determines it.
+
+**One more pair: $$A$$ and $$M$$.** The paths are $$A \to X \to M$$ (chain at $$X$$), $$A \to Y \leftarrow M$$ (collider at $$Y$$), and $$A \to Y \to C \leftarrow X \to M$$ (collider at $$C$$).
+
+- Given $$\{X\}$$: the chain is blocked at $$X$$, and both colliders are closed. So $$A \perp\!\!\!\perp M \mid X$$.
+- Given $$\{X, Y\}$$: conditioning on $$Y$$ opens the collider $$A \to Y \leftarrow M$$. Now $$A$$ and $$M$$ are dependent.
+
+### Testing a diagram with data
+
+Each d-separation is a prediction you can check. From the diagram above:
+
+$$
+X \perp\!\!\!\perp Y \mid \{A, M\} \qquad\text{and}\qquad A \perp\!\!\!\perp M \mid X .
+$$
+
+For example, regress $$M$$ on $$X$$ and $$A$$. The diagram predicts that the coefficient on $$A$$ is zero (in a linear model). If the data say it clearly is not, there must be a path between $$A$$ and $$M$$ that the diagram is missing, perhaps an arrow $$A \to M$$. This is how causal diagrams become falsifiable.
+
+**What data cannot tell apart.** The chain $$A\to B\to C$$, the reverse chain $$A\leftarrow B\leftarrow C$$, and the fork $$A\leftarrow B\to C$$ all predict the same thing: $$A \perp\!\!\!\perp C \mid B$$. Data cannot distinguish them. The collider $$A \to B \leftarrow C$$ predicts something different: $$A \perp\!\!\!\perp C$$ without conditioning, and dependence once you condition on $$B$$. So data can reveal some structure, especially colliders, but not all of it. The rest must come from knowledge of the world, which is the lesson of the [priors versus diagrams](#priors-versus-diagrams) comparison.
+
+<div id="fig-equivalent-diagrams">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/equivalent-diagrams.svg" class="img-fluid rounded z-depth-1" alt="Chain, reverse chain, and fork share one prediction; the collider makes a different one" caption="<strong>Figure 21.</strong> Three different diagrams, one set of predictions. Only the collider leaves a unique fingerprint in data." %}
+</div>
+
+### Looking ahead: the back-door criterion
+
+The next question is: which variables must I adjust for to get $$P(Y\mid\mathrm{do}(X))$$? With d-separation, the answer is short.
+
+- Paths that leave $$X$$ along its outgoing arrows (like $$X\to M\to Y$$) carry the causal effect. **Keep them open.**
+- Paths that enter $$X$$ through an incoming arrow (like $$X\leftarrow A\to Y$$) are **back doors**. They carry spurious association. **Block them.**
+
+So you want a set $$Z$$ that blocks every back-door path, contains no descendant of $$X$$ (that would block the causal path or open a collider), and nothing else. In the example diagram, $$Z=\{A\}$$ works. $$\{A,M\}$$ would block the effect itself. $$\{A,C\}$$ or $$\{A,D\}$$ would open the collider path. That is the back-door criterion, and it is d-separation with a purpose.
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> In the practice diagram, you want the total causal effect of $$X$$ on $$Y$$. A colleague suggests adjusting for $$A$$, $$M$$, and $$D$$ "to be safe." Which paths does each choice open or block, and what should you adjust for instead?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: choosing an adjustment set with d-separation
+
+**Step 1: sort the paths.** Path 1 ($$X\to M\to Y$$) is causal: keep it open. Path 2 ($$X\leftarrow A\to Y$$) is a back door: block it. Path 3 ($$X\to C\leftarrow Y$$) is non-causal but already blocked by the collider: leave it blocked.
+
+**Step 2: check the colleague's set $$\{A, M, D\}$$.**
+
+- $$A$$ blocks path 2. Good.
+- $$M$$ blocks path 1. Bad: it removes the very effect you want to measure. You would get only the part of $$X$$'s effect that bypasses $$M$$, which here is zero.
+- $$D$$ is a descendant of the collider $$C$$, so it reopens path 3. Bad: it adds a spurious association.
+
+**Step 3: pick the right set.** $$Z = \{A\}$$. It blocks the only back door, leaves the causal path open, and leaves the collider closed:
+
+$$
+P(Y\mid\mathrm{do}(X)) = \sum_a P(Y\mid X, a)\,P(a).
+$$
+
+This is the same adjustment formula as in the [drug example](#seeing-versus-doing-a-worked-example), with $$A$$ in the role of severity.
+
+**Rule to remember.** Adjusting is not "more is safer." Block back doors, keep causal paths open, and never condition on colliders, their descendants, or mediators of the effect you want.
+
+## Rules to remember
+
+1. Seeing conditions on a group that chose itself; doing removes the choice.
+2. To answer "what if I make $$X$$ happen," delete the arrows into $$X$$ and reason only forward.
+3. When you select on an extreme value, expect the next measurement to move toward the average.
+4. Data correct beliefs about numbers, not about arrows.
+5. Before using a conditional probability, ask which way it points.
+6. Two independent causes of the same effect become dependent once you look only at cases where the effect happened.
+7. Block back doors, keep causal paths open, and never condition on colliders, their descendants, or mediators.
