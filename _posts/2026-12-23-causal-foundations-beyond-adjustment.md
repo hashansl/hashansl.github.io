@@ -602,28 +602,195 @@ A few points to keep:
 {% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/counterfactual-recipe.svg" class="img-fluid rounded z-depth-1" alt="Three boxes in a row: abduction, action, prediction" caption="<strong>Figure 11.</strong> The recipe for any counterfactual. Step 1 is what makes it individual: you keep this person's $u$." %}
 </div>
 
-### A salary counterfactual, step by step
+### Alice and the missing salaries: a counterfactual, step by step
 
-Take a small salary model with two equations, in thousands of dollars (illustrative numbers):
+#### What we are trying to solve
+
+Alice works at a firm. She has a high school diploma, 6 years of experience, and earns \\$81,000. The question is about her alone:
+
+_What would Alice earn if she had gone to college?_
+
+This is a rung 3 question. We are not asking what college graduates earn on average (that would be rung 2). We are asking about _this_ Alice, whose real history we already know, in a world where one thing about her past was different. Her actual salary carries everything special about her: talent, luck, the fact that she is a friend of the company's president. The answer must keep all of that and change only her education.
+
+In potential-outcome notation, $$S_0(u)$$ is person $$u$$'s salary with a high school diploma, $$S_1(u)$$ with a college degree, and $$S_2(u)$$ with a graduate degree. We want $$S_1(\text{Alice})$$.
+
+#### The data and its holes
+
+Here is a small table of fictitious data. $$EX$$ is experience in years, and $$ED$$ is education ($$0$$ = high school, $$1$$ = college, $$2$$ = graduate degree).
+
+| Employee | $$EX$$ | $$ED$$ |  $$S_0$$  |  $$S_1$$   |  $$S_2$$  |
+| -------- | :----: | :----: | :-------: | :--------: | :-------: |
+| Alice    |   6    |   0    | \\$81,000 |   **?**    |     ?     |
+| Bert     |   9    |   1    |     ?     | \\$92,500  |     ?     |
+| Caroline |   9    |   2    |     ?     |     ?      | \\$97,000 |
+| David    |   8    |   1    |     ?     | \\$91,000  |     ?     |
+| Ernest   |   12   |   1    |     ?     | \\$100,000 |     ?     |
+| Frances  |   13   |   0    | \\$97,000 |     ?      |     ?     |
+
+Every row has question marks, because each person lived only one life. You see the salary for the education they actually got, never the others. Paul Holland called this the **fundamental problem of causal inference**. The bold question mark is the one we want.
+
+One warning: the table holds no causal information at all. Nothing in it says whether education affects experience, or experience affects education. That missing information turns out to decide the answer.
+
+#### Attempt 1: matching
+
+Matching fills a hole by copying from someone similar. Bert and Caroline both have 9 years of experience, so matching says:
+
+- Caroline's salary with only a college degree $$=$$ Bert's: \\$92,500.
+- Bert's salary with a graduate degree $$=$$ Caroline's: \\$97,000.
+
+For Alice there is no good match at all. But even Bert and Caroline are a bad match. An extra degree takes about four years. Had Caroline stopped at college like Bert, she would have spent those years working, and would have _more_ experience than Bert. So her college salary should be _higher_ than his. Matching on experience gets it wrong, because equal experience is not a sign of being alike. It is a result of different educations.
+
+#### Attempt 2: regression
+
+Fit a plane to the data and you get (in \\$1,000s):
 
 $$
-\text{EX} = 10 - 4\,\text{ED} + U_{EX}, \qquad S = 65 + 2.5\,\text{EX} + 5\,\text{ED} + U_S .
+S = 65 + 2.5\,EX + 5\,ED .
 $$
 
-Here ED is education (1 for college), EX is years of experience, and S is salary. College costs about 4 years of experience. Alice has $$\text{ED}=0$$ and $$\text{EX}=6$$, and she earns 81. What would she earn had she gone to college?
+Plug in Alice with a college degree and her _current_ experience: $$65 + 2.5(6) + 5(1) = 85$$. Regression says \\$85,000.
+
+The flaw is hidden in "her current experience." Regression holds $$EX$$ fixed at 6, as if college would not have cost her any working years. That answers a different, odd question: what if Alice had a degree _and_ somehow the same 6 years of experience? It is the wrong what-if.
+
+#### The causal story
 
 <div id="fig-salary-model">
-{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/salary-model.svg" class="img-fluid rounded z-depth-1" alt="Education lowers experience by 4 and raises salary by 5; experience raises salary by 2.5" caption="<strong>Figure 12.</strong> The salary model. Education affects salary directly (+5) and through experience (&minus;4 years, each worth +2.5)." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/salary-model.svg" class="img-fluid rounded z-depth-1" alt="Education lowers experience by 4 and raises salary by 5; experience raises salary by 2.5; dashed personal factors point into experience and salary" caption="<strong>Figure 12.</strong> The salary model, with the coefficients and the personal factors $U$. Education affects experience (a degree uses up working years). Salary listens to both. Experience is a <strong>mediator</strong>." %}
 </div>
 
-1. **Abduction.** $$6 = 10 - 0 + U_{EX} \Rightarrow U_{EX}=-4$$, and $$81 = 65 + 15 + 0 + U_S \Rightarrow U_S = 1$$.
-2. **Action.** Set $$\text{ED}=1$$.
-3. **Prediction.** $$\text{EX} = 10 - 4 - 4 = 2$$, so $$S = 65 + 5 + 5 + 1 = 76$$.
+This one picture explains both failures. Experience sits on the path from education to salary, so it is a mediator. Matching on it, or holding it fixed in a regression, cuts off part of the effect you want. If the arrow ran the other way ($$EX \to ED$$), experience would be a confounder, and matching would be the right move. Mistaking a mediator for a confounder is one of the deadliest sins in causal inference.
 
-A regression that holds experience fixed would say college adds 5, giving 86. The model says 76, because college would have cost Alice four years of experience. The counterfactual depends on the causal structure, not just on the regression fit.
+#### Why two equations?
+
+A structural causal model gives **one equation to every variable that listens to something**. Each equation copies the arrows pointing into that variable.
+
+- **Experience listens to education.** So it gets an equation:
+  $$
+  EX = 10 - 4\,ED + U_{EX}.
+  $$
+  On average a high school graduate has 10 years of experience, and each degree costs 4. Salary does not appear, even though the two are correlated, because there is no arrow $$S \to EX$$.
+- **Salary listens to experience and education.** So it gets an equation:
+  $$
+  S = 65 + 2.5\,EX + 5\,ED + U_S .
+  $$
+- **Education listens to nothing in the model.** So it gets no equation. It is set from outside, and that is exactly what makes "what if her education had been different" a clean question.
+
+**What the $$U$$'s are.** Each $$U$$ collects everything about a person that the model does not name: ability, luck, connections. $$U_{EX}$$ is how much more or less experience a person has than the model expects. $$U_S$$ is how much more or less they earn than the model predicts for their education and experience. The $$U$$'s are what make a person an individual.
+
+**Same formula, different meaning.** The salary equation looks just like the regression in Attempt 2, but the resemblance is deceptive. A regression is "cause blind": you could just as well regress $$EX$$ on $$S$$ and $$ED$$. Calling an equation _structural_ is a commitment: salary truly listens to experience and education, and nothing else in the model listens to salary. That commitment, plus the second equation, is what lets the model answer what-ifs.
+
+#### The three steps for Alice
+
+| Step          | What we do                                                                      | For Alice                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1. Abduction  | Use what we know happened to work out the person's hidden factors $$U$$.        | Experience: $$6 = 10 - 4(0) + U_{EX}$$, so $$U_{EX} = -4$$. Salary: $$81 = 65 + 2.5(6) + 5(0) + U_S$$, so $$U_S = +1$$. |
+| 2. Action     | Change the one thing in the question. Cut the arrows into it. Keep the $$U$$'s. | Set $$ED = 1$$. Nothing points into $$ED$$, so there is nothing else to cut. Keep $$U_{EX}=-4$$ and $$U_S=+1$$.         |
+| 3. Prediction | Run the edited model forward, through every equation downstream.                | Experience: $$EX = 10 - 4(1) - 4 = 2$$. Salary: $$S = 65 + 2.5(2) + 5(1) + 1 = \mathbf{76}$$.                           |
+
+**Read the hidden factors in plain words.** $$U_{EX} = -4$$: Alice has 4 fewer years of experience than a typical high school graduate (maybe she started work late). $$U_S = +1$$: she earns \\$1,000 more than the model predicts for someone like her. Both stay with her in the imagined world. That is what makes the answer about _Alice_, not about an average person.
+
+**Why experience changes in step 3.** Going to college moves her down the education arrow, and the experience equation responds: she loses 4 years, ending with 2. Salary then responds to both changes: $$+5$$ for the degree, $$-10$$ for the lost experience.
+
+<div id="fig-salary-bars">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/salary-bars.svg" class="img-fluid rounded z-depth-1" alt="Bar chart: actual salary 81, regression answer 85, structural model answer 76, in thousands of dollars" caption="<strong>Figure 13.</strong> Same data, two answers to &quot;What if Alice had gone to college?&quot; Regression says she would earn more, \$85,000, because it ignores the lost years. The structural model says she would earn <em>less</em>, \$76,000: for Alice, the degree is worth $+5$ but the four lost years cost $-10$." %}
+</div>
+
+**The first law of causal inference.** The three steps fit in one line:
+
+$$
+Y_x(u) = Y_{M_x}(u).
+$$
+
+Read it as: the potential outcome for person $$u$$ under $$X=x$$ is what the modified model $$M_x$$ (arrows into $$X$$ deleted, $$X$$ set to $$x$$) produces for that person. Every answerable question on rungs 2 and 3 follows from this.
+
+**A sober note.** Here the equations were fully known, so the answer is exact. Such a model is called _completely specified_. Often you know only probabilities, not exact functions (_partially specified_). Then the answer becomes a range, such as "a 10 to 20 percent chance her salary would be \\$76,000." That is still useful.
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> Using the same two equations, what would Frances (13 years of experience, high school, \\$97,000) earn with a college degree? What would regression say?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: Frances goes to college
+
+**Step 1: abduction.** Experience: $$13 = 10 - 0 + U_{EX}$$, so $$U_{EX} = +3$$. Salary: $$97 = 65 + 2.5(13) + 0 + U_S = 97.5 + U_S$$, so $$U_S = -0.5$$.
+
+**Step 2: action.** Set $$ED = 1$$. Keep $$U_{EX} = +3$$ and $$U_S = -0.5$$.
+
+**Step 3: prediction.** Experience: $$EX = 10 - 4 + 3 = 9$$. Salary: $$S = 65 + 2.5(9) + 5 - 0.5 = \mathbf{92}$$. So about \\$92,000.
+
+**Regression**, holding her 13 years fixed: $$65 + 2.5(13) + 5 = 102.5$$, or \\$102,500.
+
+**Read it.** Like Alice, Frances would lose 4 years of experience by going to college, worth $$-10$$, and gain $$+5$$ from the degree. The structural answer is \\$5,000 below her actual salary. Regression is \\$10,500 too high because it pretends college is free in time.
+
+**Rule to remember.** To answer a what-if about one person: first recover their hidden factors from what really happened, then change only what the question changes, then let every downstream equation respond.
+
+### The three assumptions of potential outcomes, and SUTVA
+
+A causal diagram states its assumptions in a picture. Rubin's potential outcomes framework, which most applied methods use, works without a diagram. Its users are usually asked to accept three assumptions instead.
+
+| Assumption   | What it says                                                                                                       | Seen from the diagram side                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| SUTVA        | Each unit's outcome depends only on its own treatment, not on what treatment others receive.                       | Reasonably transparent; true in most cases                       |
+| Consistency  | Someone who took the treatment and had outcome $$Y$$ would have the same outcome if given the treatment by design. | Benign; in a structural model it is a theorem, not an assumption |
+| Ignorability | Given a set of confounders $$Z$$, the potential outcomes are independent of the treatment actually received.       | The crucial one, and the hard one to judge                       |
+
+#### SUTVA: what it is
+
+SUTVA stands for the **stable unit treatment value assumption**. A _unit_ is whatever gets treated: a person, a store, a region. The assumption says each unit gets the same effect from its own treatment, whatever the other units receive. A classic example: headaches are not contagious, so my response to aspirin does not depend on whether Joe takes aspirin.
+
+<div id="fig-sutva">
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/sutva.svg" class="img-fluid rounded z-depth-1" alt="Left: my aspirin affects only my headache and Joe's only his. Right: each vaccine also points to the other person's infection" caption="<strong>Figure 14.</strong> Left: aspirin. Each person's treatment affects only that person. Right: vaccines. If Joe is vaccinated, I am less likely to catch the disease from him, so his treatment reaches my outcome (red). This cross-arrow is called <em>interference</em> or <em>spillover</em>." %}
+</div>
+
+#### Why it is needed
+
+The potential outcomes method gives each unit two possible results: $$Y_1$$ if treated and $$Y_0$$ if not. The unit's effect is the difference, and the average effect is the average difference. That only makes sense if each unit _has_ one $$Y_1$$ and one $$Y_0$$.
+
+If my outcome depends on others' treatment, I do not have one $$Y_1$$. I have a different one for every way the rest of the group could be treated: my infection risk with the vaccine is different when everyone around me is vaccinated than when no one is. Then "the effect of the vaccine on me" is not a single number, and comparing treated with untreated people no longer measures it.
+
+#### When it fails, in marketing
+
+- **Geo experiments.** Ads in a test region push some shoppers to buy in a nearby control region. The control is partly treated, and the measured lift is too small.
+- **Discounts.** A price cut on one product steals sales from a similar product. The untreated product's outcome depends on the treatment next to it.
+- **Word of mouth.** Treated customers tell friends in the control group about an offer. Again the control is partly treated.
+
+**The usual fix is design.** Choose units that do not interact much: whole regions instead of individual shoppers, regions far apart, or clusters of connected people treated together. Then SUTVA holds at the level of those larger units.
+
+**A second part.** Textbook statements of SUTVA usually add _no hidden versions of treatment_. "Treated" must mean the same thing for every unit. A 10% discount sent by email and the same discount shown in an app may act as two different treatments.
+
+#### Ignorability, and why diagrams help
+
+Ignorability is the assumption that does the real work. It says that, once you account for $$Z$$, who got treated is unrelated to how they would have fared either way. It is essentially the same condition as exchangeability from [Part 3]({% post_url 2026-12-22-causal-foundations-back-door %}#why-randomized-trials-work-step-by-step), and it holds whenever $$Z$$ satisfies the back-door criterion.
+
+The objection is not that ignorability is wrong. It is that almost nobody can judge it by looking at it. It is a statement about independence between imagined outcomes and real treatments. A diagram turns the same question into one people can answer: are there any unblocked back doors?
+
+**Where this shows up in applied methods.** SUTVA comes up with potential outcomes, and again with difference-in-differences and synthetic control, where spillover from treated units into the comparison units is a real threat. Ignorability appears as "selection on observables," which is the back-door criterion in different words.
+
+<!-- prettier-ignore-start -->
+
+> ##### Can you answer this?
+>
+> You run a geo experiment: TV ads in 10 test cities, none in 10 control cities. Many control cities are suburbs of test cities, and people commute between them. Which assumption is at risk, which way would it bias the lift, and how would you redesign?
+{: .block-tip }
+
+<!-- prettier-ignore-end -->
+
+#### Answer: spillover in a geo experiment
+
+**The assumption:** SUTVA. Commuters see ads in a test city and buy at home in a control city. The control cities' sales depend on the test cities' treatment.
+
+**The direction:** control sales go up for reasons caused by the ads, so the gap between test and control shrinks. The measured lift is _too small_.
+
+**The redesign:** treat each metro area (a city and its suburbs) as one unit, so commuters stay inside one unit. Or pick control cities far enough away that few people travel between them. Some designs also leave a buffer zone of untreated, unmeasured cities between test and control. My [geo experiments post]({% post_url 2026-12-10-geo-rct %}) goes further into these designs.
+
+**Rule to remember.** Before trusting a comparison of treated and untreated units, ask whether the treatment can travel from one unit to another. If it can, make the units bigger.
 
 <div id="fig-did-preview">
-{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/did-preview.svg" class="img-fluid rounded z-depth-1" alt="Outcome over time for a treated unit, its unobserved untreated path, and a control unit; the gap after treatment starts is the effect" caption="<strong>Figure 13.</strong> A preview of applied designs. The dashed line is a counterfactual nobody observed. Difference-in-differences builds it by assuming the treated unit would have followed the control's trend. Synthetic control builds it from a weighted mix of untreated units." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/did-preview.svg" class="img-fluid rounded z-depth-1" alt="Outcome over time for a treated unit, its unobserved untreated path, and a control unit; the gap after treatment starts is the effect" caption="<strong>Figure 15.</strong> A preview of applied designs. The dashed line is a counterfactual nobody observed. Difference-in-differences builds it by assuming the treated unit would have followed the control's trend. Synthetic control builds it from a weighted mix of untreated units." %}
 </div>
 
 <!-- prettier-ignore-start -->
@@ -641,16 +808,16 @@ A regression that holds experience fixed would say college adds 5, giving 86. Th
 
 **Step 1: the trial result.** Say 60% recover with the drug and 30% without. The average effect is $$+30$$ points.
 
-**Step 2: the patient.** Alice took the drug and recovered. Three kinds of people could look like her:
+**Step 2: the patient.** Rosa took the drug and recovered. Three kinds of people could look like her:
 
 - _Always recover_: they would have recovered either way. The drug did nothing for them.
 - _Helped_: they recover only with the drug. The drug saved them.
-- (_Hurt_: they recover only without the drug. They would not have recovered on the drug, so Alice is not one of them.)
+- (_Hurt_: they recover only without the drug. They would not have recovered on the drug, so Rosa is not one of them.)
 
 The trial tells you how many recover in each arm, but not how many recovered patients belong to each type. Everyone in the trial got only one arm, so no one's counterfactual was ever observed.
 
 <div id="fig-pn-split">
-{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/pn-split.svg" class="img-fluid rounded z-depth-1" alt="A stacked bar of 60 percent: 30 percent would have recovered anyway and 30 percent were saved by the drug" caption="<strong>Figure 14.</strong> If the drug never hurts anyone, the 60% who recover on the drug split into 30% who would have recovered anyway and 30% saved by it." %}
+{% include figure.liquid loading="eager" path="assets/img/blog/causal-foundations-seeing-doing/pn-split.svg" class="img-fluid rounded z-depth-1" alt="A stacked bar of 60 percent: 30 percent would have recovered anyway and 30 percent were saved by the drug" caption="<strong>Figure 16.</strong> If the drug never hurts anyone, the 60% who recover on the drug split into 30% who would have recovered anyway and 30% saved by it." %}
 </div>
 
 **Step 3: say what you can.** With an extra assumption that the drug never hurts anyone (monotonicity), the 30% who recover without it would also recover with it. So among drug recoverers, half recovered anyway:
@@ -659,7 +826,7 @@ $$
 \text{PN} = \frac{0.60 - 0.30}{0.60} = 0.5 .
 $$
 
-There is a 50% chance the drug was _necessary_ for Alice's recovery. Without that assumption, you only get bounds. Combining experimental and observational data can narrow them.
+There is a 50% chance the drug was _necessary_ for Rosa's recovery. Without that assumption, you only get bounds. Combining experimental and observational data can narrow them.
 
 **Why this matters.** Courts ask exactly this question ("but for the exposure, would the harm have occurred?"). So does marketing attribution: did _this_ ad cause _this_ purchase, or would the customer have bought anyway?
 
@@ -673,7 +840,9 @@ There is a 50% chance the drug was _necessary_ for Alice's recovery. Without tha
 2. When the confounder is missing, look for a front door: a mediator that carries the whole effect and that the confounder cannot touch.
 3. Rule 1 drops observations, Rule 2 swaps doing for seeing, and Rule 3 drops actions. Each needs a license from the diagram.
 4. An instrument must move the treatment, reach the outcome only through it, and share no hidden cause with the outcome. Only the first can be checked with data.
-5. Averages answer "what happens if we do $$X$$?"; questions about one person need counterfactuals.
+5. To answer a what-if about one person, recover their hidden factors, change only what the question changes, and let everything downstream respond.
+6. SUTVA fails when treatment travels between units; the fix is bigger units.
+7. Averages answer "what happens if we do $$X$$?"; questions about one person need counterfactuals.
 
 ---
 
